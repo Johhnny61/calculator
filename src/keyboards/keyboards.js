@@ -5,8 +5,8 @@ const logger = require('../utils/logger');
 const getMainMenuKeyboard = (isAdmin = false) => {
   const buttons = [
     [Markup.button.callback('📈 Рассчитать стоимость', 'go_calc')], // Изменено с 'calculate' на 'go_calc' для соответствия index.js
-    [Markup.button.callback('📦 Управление тканями', 'fabrics_manage')], // Теперь доступно всем
-    [Markup.button.callback('🔩 Управление фурнитурой', 'accessories_manage')], // Теперь доступно всем
+    [Markup.button.callback('📦 Ткани', 'fabrics_manage'), // Теперь доступно всем
+     Markup.button.callback('🔩 Фурнитура', 'accessories_manage')], // Теперь доступно всем
   ];
   if (isAdmin) {
     buttons.push([Markup.button.callback('🛠️ Админ панель', 'admin_panel')]);
