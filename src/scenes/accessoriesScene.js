@@ -25,17 +25,22 @@ scene.enter(async (ctx) => {
 });
 
 const accessoriesKeyboard = (accessories) => {
-  const buttons = accessories.map(a => [
-    Markup.button.callback(`${a.name} - ${a.price} сом`, `edit_accessory_${a.id}`)
-  ]);
-  
-  buttons.push([
+  const buttons = accessories.map(a => Markup.button.callback(`${a.name} - ${a.price} сом`, `edit_accessory_${a.id}`));
+
+  const rows = [];
+  for (let i = 0; i < buttons.length; i += 2) {
+    rows.push(buttons.slice(i, i + 2));
+  }
+
+  rows.push([
     Markup.button.callback('➕ Добавить фурнитуру', 'add_accessory'),
     Markup.button.callback('🔄 Сбросить цены', 'reset_accessories'),
+  ]);
+  rows.push([
     Markup.button.callback('🔙 В меню', 'to_menu')
   ]);
   
-  return Markup.inlineKeyboard(buttons);
+  return Markup.inlineKeyboard(rows);
 };
 
 // Добавление фурнитуры

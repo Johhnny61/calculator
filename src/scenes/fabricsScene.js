@@ -24,17 +24,22 @@ scene.enter(async (ctx) => {
 });
 
 const fabricsKeyboard = (fabrics) => {
-  const buttons = fabrics.map(f => [
-    Markup.button.callback(`${f.name} - ${f.price}  $`, `edit_fabric_${f.id}`)
-  ]);
-  
-  buttons.push([
+  const buttons = fabrics.map(f => Markup.button.callback(`${f.name} - ${f.price} $`, `edit_fabric_${f.id}`));
+
+  const rows = [];
+  for (let i = 0; i < buttons.length; i += 2) {
+    rows.push(buttons.slice(i, i + 2));
+  }
+
+  rows.push([
     Markup.button.callback('➕ Добавить ткань', 'add_fabric'),
     Markup.button.callback('🔄 Сбросить цены', 'reset_fabrics'),
+  ]);
+  rows.push([
     Markup.button.callback('🔙 В меню', 'to_menu')
   ]);
   
-  return Markup.inlineKeyboard(buttons);
+  return Markup.inlineKeyboard(rows);
 };
 
 // Добавление ткани
@@ -257,7 +262,7 @@ scene.action('back_action', async (ctx) => {
   } else {
     await safeEdit(
       ctx,
-      '�� Управление тканями:',
+      '📦 Управление тканями:',
       fabricsKeyboard(await loadFabricsData(userId))
     );
   }
