@@ -109,10 +109,48 @@ async function findAllUsers() {
     } 
 }
 
+async function updateUserApproval(userId, isApproved, approvalType, adminId) {
+  try {
+    await query(`
+      UPDATE users
+      SET is_approved = $1,
+          source = $2,
+          added_by_admin_id = $3,
+          updated_at = CURRENT_TIMESTAMP
+      WHERE id = $4
+    `, [isApproved, approvalType, adminId, userId]);
+    logger.info(`User ${userId} approval status set to ${isApproved} with type ${approvalType}.`);
+    return true;
+  } catch (error) {
+    logger.error(`Error updating user ${userId} approval status:`, error);
+    return false;
+  }
+}
+
+async function denyUserRequest(userId) {
+  try {
+    await query(`
+      UPDATE users
+      SET is_approved = FALSE,
+          source = NULL, -- Очищаем источник при отклонении
+          added_by_admin_id = NULL, -- Очищаем админа, который добавил
+          updated_at = CURRENT_TIMESTAMP
+      WHERE id = $1
+    `, [userId]);
+    logger.info(`User ${userId} request denied.`);
+    return true;
+  } catch (error) {
+    logger.error(`Error denying user ${userId} request:`, error);
+    return false;
+  }
+}
+
 module.exports = {
   loadUsers,
   addUser,
   findUser,
   deleteUser,
-  findAllUsers
+  findAllUsers,
+  updateUserApproval,
+  denyUserRequest
 };

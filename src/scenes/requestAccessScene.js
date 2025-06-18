@@ -51,7 +51,7 @@ scene.enter(async (ctx) => {
   // Всегда отправляем новое сообщение при входе в сцену запроса доступа
   const msg = await ctx.reply(
     `📝 Для получения доступа, пожалуйста, ответьте на несколько вопросов.\nВведите ваше имя:`,
-    keyboards.backAndMainMenuKeyboard() // Заменено на универсальную клавиатуру
+    Markup.inlineKeyboard([[Markup.button.callback('⬅️ Назад', 'back_action')]]) // Заменено на универсальную клавиатуру
   );
   ctx.scene.state.mainMessage = msg;
   ctx.scene.state.waitingForName = true;
@@ -143,12 +143,12 @@ scene.on('text', async (ctx) => {
     const userId = ctx.from.id;
     const user = await findUser(userId); // Теперь findUser асинхронная
     const isAdmin = user && user.isAdmin; // Используем isAdmin из обновленных данных пользователя
-    await safeEdit(ctx, '✅ Ваша заявка успешно отправлена на рассмотрение администратору. Ожидайте уведомления.', await keyboards.mainMenu(isAdmin)); // Асинхронный вызов, передаем isAdmin
+    await safeEdit(ctx, '✅ Ваша заявка успешно отправлена на рассмотрение администратору. Ожидайте уведомления.', Markup.inlineKeyboard([])); // Асинхронный вызов, передаем isAdmin
     ctx.scene.leave();
   } else {
     // Неожиданный текстовый ввод
     await ctx.deleteMessage(); // Удаляем некорректный ввод пользователя
-    const errorMsg = await ctx.reply('Пожалуйста, используйте кнопки или введите запрашиваемую информацию.', keyboards.backAndMainMenuKeyboard()); // Добавлена клавиатура
+    const errorMsg = await ctx.reply('Пожалуйста, используйте кнопки или введите запрашиваемую информацию.', Markup.inlineKeyboard([[Markup.button.callback('⬅️ Назад', 'back_action')]])); // Добавлена клавиатура
     ctx.scene.state.lastValidationErrorMessageId = errorMsg.message_id;
   }
 });
@@ -180,7 +180,7 @@ scene.on('contact', async (ctx) => {
     // Отправляем новое сообщение с запросом источника и инлайн-клавиатурой
     const newMsg = await ctx.reply(
       '🌍 Откуда вы узнали о нас?',
-      keyboards.backAndMainMenuKeyboard() // Заменено на универсальную клавиатуру
+      Markup.inlineKeyboard([[Markup.button.callback('⬅️ Назад', 'back_action')]]) // Заменено на универсальную клавиатуру
     );
     ctx.scene.state.mainMessage = newMsg; // Обновляем mainMessage на новое сообщение
 
@@ -189,7 +189,7 @@ scene.on('contact', async (ctx) => {
   } else {
     // Неожиданный контакт
     await ctx.deleteMessage(); // Удаляем некорректный ввод пользователя
-    const errorMsg = await ctx.reply('Пожалуйста, поделитесь своим номером телефона кнопкой.', keyboards.backAndMainMenuKeyboard()); // Добавлена клавиатура
+    const errorMsg = await ctx.reply('Пожалуйста, поделитесь своим номером телефона кнопкой.', Markup.inlineKeyboard([[Markup.button.callback('⬅️ Назад', 'back_action')]])); // Добавлена клавиатура
     ctx.scene.state.lastValidationErrorMessageId = errorMsg.message_id;
   }
 });

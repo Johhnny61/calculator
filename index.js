@@ -239,6 +239,88 @@ bot.action('admin_panel', async (ctx) => {
   ctx.scene.enter('adminPanel');
 });
 
+// Обработчики для кнопок одобрения/отклонения администратором (перенесены из requestAccessScene)
+bot.action(/^approve_(fabric|customer|supplier)_(\d+)$/, async (ctx) => {
+  // Проверяем, что действие выполняет администратор
+  if (ctx.from.id !== ADMIN_ID) {
+    return ctx.answerCbQuery('У вас нет прав для выполнения этого действия.');
+  }
+
+  const type = ctx.match[1]; // 'fabric', 'customer', 'supplier'
+  const userIdToApprove = parseInt(ctx.match[2]);
+  const adminId = ctx.from.id;
+  await ctx.answerCbQuery();
+
+  let approvalType = '';
+  // let isAdminFlag = false; // Это переменная больше не нужна
+
+  switch (type) {
+    case 'fabric':
+      approvalType = 'Фабрика';
+      break;
+    case 'customer':
+      approvalType = 'Заказчик';
+      break;
+    case 'supplier':
+      approvalType = 'Поставщик';
+      break;
+  }
+
+  try {
+    const userManagement = require('./src/utils/userManagement'); // Локальный импорт
+    const success = await userManagement.updateUserApproval(
+      userIdToApprove,
+      true,
+      approvalType,
+      adminId
+    );
+
+    if (success) {
+      await ctx.editMessageText(
+        `✅ Заявка пользователя ${userIdToApprove} одобрена как *${approvalType}*.`,
+        { parse_mode: 'Markdown' }
+      );
+      await ctx.telegram.sendMessage(userIdToApprove, `🎉 Ваша заявка одобрена! Теперь вы можете использовать бота как *${approvalType}*.`);
+      // Отправляем главное меню одобренному пользователю
+      const approvedUser = await userManagement.findUser(userIdToApprove); // Используем userManagement
+      const isAdminApprovedUser = approvedUser && approvedUser.isAdmin;
+      await ctx.telegram.sendMessage(userIdToApprove, 'Добро пожаловать!', await keyboards.mainMenu(isAdminApprovedUser));
+    } else {
+      await ctx.reply(`❌ Произошла ошибка при одобрении заявки пользователя ${userIdToApprove}.`);
+    }
+  } catch (error) {
+    logger.error(`Ошибка при обработке одобрения заявки (${type}) для пользователя ${userIdToApprove}:`, error);
+    await ctx.reply(`Произошла внутренняя ошибка при одобрении заявки пользователя ${userIdToApprove}.`);
+  }
+});
+
+bot.action(/^deny_(\d+)$/, async (ctx) => {
+  // Проверяем, что действие выполняет администратор
+  if (ctx.from.id !== ADMIN_ID) {
+    return ctx.answerCbQuery('У вас нет прав для выполнения этого действия.');
+  }
+
+  const userIdToDeny = parseInt(ctx.match[1]);
+  await ctx.answerCbQuery();
+
+  try {
+    const userManagement = require('./src/utils/userManagement'); // Локальный импорт
+    const success = await userManagement.denyUserRequest(userIdToDeny);
+
+    if (success) {
+      await ctx.editMessageText(
+        `❌ Заявка пользователя ${userIdToDeny} отклонена.`
+      );
+      await ctx.telegram.sendMessage(userIdToDeny, '😔 Ваша заявка на доступ была отклонена.');
+    } else {
+      await ctx.reply(`❌ Произошла ошибка при отклонении заявки пользователя ${userIdToDeny}.`);
+    }
+  } catch (error) {
+    logger.error(`Ошибка при обработке отклонения заявки для пользователя ${userIdToDeny}:`, error);
+    await ctx.reply(`Произошла внутренняя ошибка при отклонении заявки пользователя ${userIdToDeny}.`);
+  }
+});
+
 bot.catch((err, ctx) => {
   logger.error(`Ошибка для @${ctx.from.username} (${ctx.from.id}) в чате ${ctx.chat.id}:`, err);
 });

@@ -63,8 +63,8 @@ scene.on('text', async (ctx) => {
       ctx.scene.state.currentFabricIndex = undefined;
     } catch (e) {
       await ctx.deleteMessage();
-      const errorMsg = await ctx.reply('Введите корректное число (например: 2.5)', keyboards.backAndMainMenuKeyboard());
-      ctx.scene.state.lastValidationErrorMessageId = errorMsg.message_id;
+      const newMsg = await helpers.safeEdit(ctx, 'Введите корректное число (например: 2.5)', keyboards.backAndMainMenuKeyboard());
+      ctx.scene.state.lastValidationErrorMessageId = newMsg.message_id;
     }
   }
   else if (ctx.scene.state.waitingForAccessoryQuantities) {
@@ -88,8 +88,8 @@ scene.on('text', async (ctx) => {
       }
     } catch (e) {
       await ctx.deleteMessage();
-      const errorMsg = await ctx.reply('Введите корректное число (например: 3)', keyboards.backAndMainMenuKeyboard());
-      ctx.scene.state.lastValidationErrorMessageId = errorMsg.message_id;
+      const newMsg = await helpers.safeEdit(ctx, 'Введите корректное число (например: 3)', keyboards.backAndMainMenuKeyboard());
+      ctx.scene.state.lastValidationErrorMessageId = newMsg.message_id;
     }
   }
   else if (ctx.scene.state.waitingForSewingCost) {
@@ -102,8 +102,8 @@ scene.on('text', async (ctx) => {
       ctx.scene.state.waitingForMargin = true;
     } catch (e) {
       await ctx.deleteMessage();
-      const errorMsg = await ctx.reply('Введите корректную сумму (например: 1000)', keyboards.backAndMainMenuKeyboard());
-      ctx.scene.state.lastValidationErrorMessageId = errorMsg.message_id;
+      const newMsg = await helpers.safeEdit(ctx, 'Введите корректную сумму (например: 1000)', keyboards.backAndMainMenuKeyboard());
+      ctx.scene.state.lastValidationErrorMessageId = newMsg.message_id;
     }
   }
   else if (ctx.scene.state.waitingForMargin) {
@@ -118,8 +118,8 @@ scene.on('text', async (ctx) => {
         marginType = 'percentage';
         if (marginValue < 0 || marginValue > 1000) {
           await ctx.deleteMessage();
-          const errorMsg = await ctx.reply('Процент маржи должен быть от 0 до 1000.', keyboards.backAndMainMenuKeyboard());
-          ctx.scene.state.lastValidationErrorMessageId = errorMsg.message_id;
+          const newMsg = await helpers.safeEdit(ctx, 'Процент маржи должен быть от 0 до 1000.', keyboards.backAndMainMenuKeyboard());
+          ctx.scene.state.lastValidationErrorMessageId = newMsg.message_id;
           return;
         }
       } else {
@@ -130,11 +130,6 @@ scene.on('text', async (ctx) => {
       ctx.scene.state.product.marginValue = marginValue;
       ctx.scene.state.product.marginType = marginType;
       await ctx.deleteMessage();
-
-      if (ctx.scene.state.mainMessage && ctx.scene.state.mainMessage.message_id) {
-        await ctx.telegram.deleteMessage(ctx.chat.id, ctx.scene.state.mainMessage.message_id);
-        ctx.scene.state.mainMessage = undefined;
-      }
 
       const productsToGeneratePdf = [];
 
@@ -160,13 +155,13 @@ scene.on('text', async (ctx) => {
       const userId = ctx.from.id;
       const user = await findUser(userId);
       const isAdmin = user && user.isAdmin;
-      const msg = await ctx.reply('Добро пожаловать!', await keyboards.mainMenu(isAdmin));
-      ctx.session.mainMessage = msg;
+      await helpers.safeEdit(ctx, 'Добро пожаловать!', await keyboards.mainMenu(isAdmin));
+      ctx.session.mainMessage = ctx.scene.state.mainMessage;
       ctx.scene.leave();
     } catch (e) {
       await ctx.deleteMessage();
-      const errorMsg = await ctx.reply('Введите корректную маржу (например: 10% или 500).', keyboards.backAndMainMenuKeyboard());
-      ctx.scene.state.lastValidationErrorMessageId = errorMsg.message_id;
+      const newMsg = await helpers.safeEdit(ctx, 'Введите корректную маржу (например: 10% или 500).', keyboards.backAndMainMenuKeyboard());
+      ctx.scene.state.lastValidationErrorMessageId = newMsg.message_id;
     }
   }
 });
@@ -299,77 +294,70 @@ scene.action('back_action', async (ctx) => {
   await ctx.answerCbQuery();
 
   if (ctx.scene.state.waitingForMargin) {
-    // Go back to waitingForSewingCost
     ctx.scene.state.waitingForMargin = false;
     ctx.scene.state.waitingForSewingCost = true;
     await helpers.safeEdit(ctx, 'Введите стоимость пошива (сом):', keyboards.backAndMainMenuKeyboard());
   } else if (ctx.scene.state.waitingForSewingCost) {
-    // Go back to waitingForAccessoryQuantities or waitingForAccessory
     ctx.scene.state.waitingForSewingCost = false;
     if (ctx.scene.state.product.accessories.length > 0) {
-      ctx.scene.state.waitingForAccessoryQuantities = true;
-      // Reset accessory index to the last one if it was finished, or to the current one if not
-      ctx.scene.state.currentAccessoryIndex = ctx.scene.state.product.accessories.length - 1; // Go back to the last accessory for input
-      const prevAccessory = ctx.scene.state.product.accessories[ctx.scene.state.currentAccessoryIndex];
-      await helpers.safeEdit(ctx, `Введите количество для "${prevAccessory.name}":`, keyboards.backAndMainMenuKeyboard());
+      if (ctx.scene.state.currentAccessoryIndex === undefined || ctx.scene.state.currentAccessoryIndex === ctx.scene.state.product.accessories.length) {
+        ctx.scene.state.currentAccessoryIndex = ctx.scene.state.product.accessories.length - 1;
+      } else {
+        ctx.scene.state.currentAccessoryIndex--;
+      }
+
+      if (ctx.scene.state.currentAccessoryIndex >= 0) {
+        ctx.scene.state.waitingForAccessoryQuantities = true;
+        const prevAccessory = ctx.scene.state.product.accessories[ctx.scene.state.currentAccessoryIndex];
+        await helpers.safeEdit(ctx, `Введите количество для "${prevAccessory.name}":`, keyboards.backAndMainMenuKeyboard());
+      } else {
+        ctx.scene.state.waitingForAccessoryQuantities = false;
+        ctx.scene.state.waitingForAccessory = true;
+        await helpers.safeEdit(ctx, 'Выберите фурнитуру:', await keyboards.accessories(ctx.scene.state.product.accessories.map(acc => acc.name)));
+      }
     } else {
-      ctx.scene.state.waitingForAccessory = true; // Go back to accessory selection
-      await helpers.safeEdit(ctx, 'Выберите фурнитуру:', await keyboards.accessories(ctx.scene.state.product.accessories.map(acc => acc.name)));
-    }
-  } else if (ctx.scene.state.waitingForAccessoryQuantities) {
-    // Go back to previous accessory quantity or accessory selection
-    ctx.scene.state.currentAccessoryIndex--;
-    if (ctx.scene.state.currentAccessoryIndex >= 0) {
-      const prevAccessory = ctx.scene.state.product.accessories[ctx.scene.state.currentAccessoryIndex];
-      await helpers.safeEdit(ctx, `Введите количество для "${prevAccessory.name}":`, keyboards.backAndMainMenuKeyboard());
-    } else {
-      ctx.scene.state.waitingForAccessoryQuantities = false;
       ctx.scene.state.waitingForAccessory = true;
       await helpers.safeEdit(ctx, 'Выберите фурнитуру:', await keyboards.accessories(ctx.scene.state.product.accessories.map(acc => acc.name)));
     }
   } else if (ctx.scene.state.waitingForAccessory) {
-    // Go back to waitingForFabricAmount
     ctx.scene.state.waitingForAccessory = false;
     ctx.scene.state.waitingForFabricAmount = true;
-    await helpers.safeEdit(ctx, 'Введите количество ткани:', keyboards.backAndMainMenuKeyboard());
+    await helpers.safeEdit(ctx, 'Введите расход ткани (м) для всех выбранных тканей:', keyboards.backAndMainMenuKeyboard());
   } else if (ctx.scene.state.waitingForFabricAmount) {
-    // Go back to subcategory selection
     ctx.scene.state.waitingForFabricAmount = false;
+    ctx.scene.state.waitingForFabric = true;
+    await helpers.safeEdit(ctx, 'Выберите ткань:', await keyboards.fabrics(ctx.scene.state.product.selectedFabrics.map(f => f.name)));
+  } else if (ctx.scene.state.waitingForFabric) {
+    ctx.scene.state.waitingForFabric = false;
     ctx.scene.state.waitingForSubcategory = true;
     const categoryName = ctx.scene.state.product.category;
     await helpers.safeEdit(ctx, 'Выберите подкатегорию:', await keyboards.subcategories(categoryName));
   } else if (ctx.scene.state.waitingForSubcategory) {
-    // Go back to category selection
     ctx.scene.state.waitingForSubcategory = false;
     ctx.scene.state.waitingForCategory = true;
     await helpers.safeEdit(ctx, 'Выберите категорию:', await keyboards.categories());
-  } else if (ctx.scene.state.waitingForName) {
-    // If at the very beginning (waiting for name), "Back" means go to main menu
+  } else if (ctx.scene.state.waitingForCategory) {
+    ctx.scene.state.waitingForCategory = false;
+    ctx.scene.state.waitingForName = true;
+    await helpers.safeEdit(ctx, 'Введите название заказа (например: Иван худи):', keyboards.backAndMainMenuKeyboard());
+  } else {
+    await ctx.scene.leave();
     const userId = ctx.from.id;
     const user = await findUser(userId);
     const isAdmin = user && user.isAdmin;
-    const msg = await ctx.reply('Добро пожаловать!', await keyboards.mainMenu(isAdmin));
-    ctx.session.mainMessage = msg;
-    ctx.scene.leave();
+    await helpers.safeEdit(ctx, 'Добро пожаловать!', await keyboards.mainMenu(isAdmin));
+    ctx.session.mainMessage = ctx.scene.state.mainMessage;
   }
 });
 
 scene.action('to_menu', async (ctx) => {
   await ctx.answerCbQuery();
-  if (ctx.scene.state.mainMessage && ctx.scene.state.mainMessage.message_id) {
-    try {
-      await ctx.telegram.deleteMessage(ctx.chat.id, ctx.scene.state.mainMessage.message_id);
-      ctx.session.mainMessage = undefined;
-    } catch (e) {
-      logger.warn('Не удалось удалить сообщение сцены calculatorScene при выходе в меню:', e);
-    }
-  }
   ctx.scene.leave();
   const userId = ctx.from.id;
   const user = await findUser(userId);
   const isAdmin = user && user.isAdmin;
-  const msg = await ctx.reply('Добро пожаловать!', await keyboards.mainMenu(isAdmin));
-  ctx.session.mainMessage = msg;
+  await helpers.safeEdit(ctx, 'Добро пожаловать!', await keyboards.mainMenu(isAdmin));
+  ctx.session.mainMessage = ctx.scene.state.mainMessage;
 });
 
 async function getSummaryText(product, fabricOverride = null, fabricAmountOverride = null) {
