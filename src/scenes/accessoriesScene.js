@@ -1,67 +1,24 @@
 const { Scenes, Markup } = require('telegraf');
-const fs = require('fs');
-const path = require('path');
-const getMainMenuKeyboard = require('../keyboards/mainMenuKeyboard');
-const { loadUsers, saveUsers } = require('../utils/userManagement');
-const ADMIN_ID = parseInt(process.env.ADMIN_ID);
+const keyboards = require('../keyboards/keyboards'); // Исправленный путь импорта
+const { loadAccessoriesData, addAccessory, updateAccessory, deleteAccessory, resetAccessoriesToDefault, safeEdit } = require('../utils/helpers'); // Обновленный импорт
+const logger = require('../utils/logger');
+const { findUser } = require('../utils/userManagement');
 
-const accessoriesPath = path.join(__dirname, '../data/accessories.json');
+const ADMIN_ID = parseInt(process.env.ADMIN_ID);
 
 const scene = new Scenes.BaseScene('accessoriesManager');
 
-// Загрузка/сохранение фурнитуры
-const loadAccessories = () => {
-  try {
-    return JSON.parse(fs.readFileSync(accessoriesPath));
-  } catch (e) {
-    console.error('Error loading accessories:', e);
-    return [];
-  }
-};
-
-const saveAccessories = (accessories) => {
-  fs.writeFileSync(accessoriesPath, JSON.stringify(accessories, null, 2));
-};
-
-// Универсальная функция безопасного редактирования сообщения
-async function safeEdit(ctx, text, extra) {
-  const messageToEdit = ctx.scene.state.mainMessage;
-
-  if (messageToEdit && typeof messageToEdit === 'object' && 'message_id' in messageToEdit) {
-    try {
-      await ctx.telegram.editMessageText(
-        ctx.chat.id,
-        messageToEdit.message_id,
-        undefined, // inline_message_id is undefined for regular messages
-        text,
-        extra
-      );
-    } catch (e) {
-      // Если редактирование не удалось (например, сообщение удалено), отправляем новое
-      console.error('Не удалось отредактировать существующее сообщение, отправляю новое:', e);
-      const newMsg = await ctx.reply(text, extra);
-      ctx.scene.state.mainMessage = newMsg;
-    }
-  } else {
-    // Если mainMessage нет или оно недействительно, отправляем новое сообщение
-    console.warn('Не найдено действительное mainMessage, отправляю новое сообщение.');
-    const newMsg = await ctx.reply(text, extra);
-    ctx.scene.state.mainMessage = newMsg;
-  }
-}
-
 // Главное меню фурнитуры
 scene.enter(async (ctx) => {
-  const accessories = loadAccessories();
-  // Используем safeEdit для первого сообщения в сцене
-  if (ctx.scene.state.mainMessage) { // Если сообщение уже передано из index.js
+  const userId = ctx.from.id; // Получаем ID пользователя
+  const accessories = await loadAccessoriesData(userId); // Передаем userId
+  if (ctx.scene.state.mainMessage) {
     await safeEdit(
       ctx,
       '🔩 Управление фурнитурой:',
       accessoriesKeyboard(accessories)
     );
   } else {
-    // Если сцена запускается напрямую (например, для тестирования) и mainMessage не передано
     const newMsg = await ctx.reply('🔩 Управление фурнитурой:', accessoriesKeyboard(accessories));
     ctx.scene.state.mainMessage = newMsg;
   }
@@ -74,7 +31,8 @@ const accessoriesKeyboard = (accessories) => {
   
   buttons.push([
     Markup.button.callback('➕ Добавить фурнитуру', 'add_accessory'),
-    Markup.button.callback('🔙 В меню', 'exit_to_menu')
+    Markup.button.callback('🔄 Сбросить цены', 'reset_accessories'),
+    Markup.button.callback('🔙 В меню', 'to_menu')
   ]);
   
   return Markup.inlineKeyboard(buttons);
@@ -86,9 +44,7 @@ scene.action('add_accessory', async (ctx) => {
   await safeEdit(
     ctx,
     '✏️ Введите название и цену фурнитуры в формате: "Название 100"',
-    Markup.inlineKeyboard([
-      [Markup.button.callback('❌ Отмена', 'back_to_accessories')]
-    ])
+    keyboards.backAndMainMenuKeyboard()
   );
   ctx.scene.state.waitingForAccessory = true;
 });
@@ -96,14 +52,22 @@ scene.action('add_accessory', async (ctx) => {
 // Редактирование фурнитуры
 scene.action(/^edit_accessory_(\d+)$/, async (ctx) => {
   const accessoryId = parseInt(ctx.match[1]);
-  const accessory = loadAccessories().find(a => a.id === accessoryId);
+  const userId = ctx.from.id; // Получаем ID пользователя
+  const accessories = await loadAccessoriesData(userId); // Передаем userId
+  const accessory = accessories.find(a => a.id === accessoryId);
   
-  await ctx.answerCbQuery();
-  await safeEdit(
-    ctx,
-    `✏️ Редактирование: ${accessory.name} - ${accessory.price} сом`,
-    editAccessoryKeyboard(accessory)
-  );
+  if (accessory) {
+    await ctx.answerCbQuery();
+    await safeEdit(
+      ctx,
+      `✏️ Редактирование: ${accessory.name} - ${accessory.price} сом`,
+      editAccessoryKeyboard(accessory)
+    );
+  } else {
+    logger.warn(`Фурнитура с ID ${accessoryId} не найдена для редактирования.`);
+    await ctx.answerCbQuery('Фурнитура не найдена. Попробуйте снова.');
+    await safeEdit(ctx, 'Фурнитура не найдена. Попробуйте снова.', accessoriesKeyboard(await loadAccessoriesData(userId))); // Передаем userId
+  }
 });
 
 const editAccessoryKeyboard = (accessory) => {
@@ -128,9 +92,7 @@ scene.action(/^change_(name|price)_(\d+)$/, async (ctx) => {
   await safeEdit(
     ctx,
     `Введите новое ${field === 'name' ? 'название' : 'цену'} для фурнитуры:`,
-    Markup.inlineKeyboard([
-      [Markup.button.callback('❌ Отмена', `edit_accessory_${accessoryId}`)]
-    ])
+    keyboards.backAndMainMenuKeyboard()
   );
   
   ctx.scene.state.editing = { accessoryId, field };
@@ -138,93 +100,192 @@ scene.action(/^change_(name|price)_(\d+)$/, async (ctx) => {
 
 scene.action(/^delete_accessory_(\d+)$/, async (ctx) => {
   const accessoryId = parseInt(ctx.match[1]);
-  const accessories = loadAccessories().filter(a => a.id !== accessoryId);
-  saveAccessories(accessories);
+  const userId = ctx.from.id; // Получаем ID пользователя
+  const success = await deleteAccessory(accessoryId, userId); // Используем новую функцию deleteAccessory
   
-  await ctx.answerCbQuery('Фурнитура удалена!');
+  if (success) {
+    await ctx.answerCbQuery('Фурнитура удалена!');
+  } else {
+    await ctx.answerCbQuery('Ошибка при удалении фурнитуры.');
+  }
+
   await safeEdit(
     ctx,
     '🔩 Управление фурнитурой:',
-    accessoriesKeyboard(accessories)
+    accessoriesKeyboard(await loadAccessoriesData(userId)) // Загружаем обновленные данные после удаления
   );
 });
 
 // Обработка текстового ввода
 scene.on('text', async (ctx) => {
+  const userId = ctx.from.id; // Получаем ID пользователя
   if (ctx.scene.state.waitingForAccessory) {
-    const [name, price] = ctx.message.text.split(' ');
-    const accessories = loadAccessories();
-    
-    accessories.push({
-      id: Date.now(),
-      name,
-      price: parseInt(price)
-    });
-    
-    saveAccessories(accessories);
+    const [name, priceStr] = ctx.message.text.split(' ');
+    const price = parseFloat(priceStr);
+
+    if (!name || isNaN(price) || price <= 0) {
+      await ctx.deleteMessage();
+      const errorMsg = await ctx.reply('⚠️ Неверный формат. Введите название и цену (например: "Фурнитура_А 50.25"). Цена должна быть числом больше нуля.', keyboards.backAndMainMenuKeyboard());
+      ctx.scene.state.lastValidationErrorMessageId = errorMsg.message_id;
+      return;
+    }
+
+    const newAccessory = await addAccessory(name, price, userId); // Используем новую функцию addAccessory
     await ctx.deleteMessage();
     
-    await safeEdit(
-      ctx,
-      '🔩 Управление фурнитурой:',
-      accessoriesKeyboard(accessories)
-    );
-    ctx.scene.state.waitingForAccessory = false;
+    if (newAccessory) {
+      if (ctx.scene.state.lastValidationErrorMessageId) {
+        try {
+          await ctx.telegram.deleteMessage(ctx.chat.id, ctx.scene.state.lastValidationErrorMessageId);
+          ctx.scene.state.lastValidationErrorMessageId = undefined;
+        } catch (e) {
+          logger.warn('Не удалось удалить предыдущее сообщение об ошибке валидации:', e);
+        }
+      }
+      await safeEdit(
+        ctx,
+        '🔩 Управление фурнитурой:',
+        accessoriesKeyboard(await loadAccessoriesData(userId)) // Загружаем обновленные данные после добавления
+      );
+      ctx.scene.state.waitingForAccessory = false;
+    } else {
+      const errorMsg = await ctx.reply('Ошибка при добавлении фурнитуры. Попробуйте снова.', keyboards.backAndMainMenuKeyboard());
+      ctx.scene.state.lastValidationErrorMessageId = errorMsg.message_id;
+    }
+
   }
   else if (ctx.scene.state.editing) {
     const { accessoryId, field } = ctx.scene.state.editing;
-    const accessories = loadAccessories();
-    const accessory = accessories.find(a => a.id === accessoryId);
+    let accessories = await loadAccessoriesData(userId); // Передаем userId
+    let accessory = accessories.find(a => a.id === accessoryId);
     
-    if (field === 'name') {
-      accessory.name = ctx.message.text;
+    if (accessory) {
+      let success = false;
+      if (field === 'name') {
+        accessory.name = ctx.message.text;
+        success = await updateAccessory(accessory.id, accessory.name, accessory.price, userId); // Обновляем только имя
+      } else if (field === 'price') {
+        const newPrice = parseFloat(ctx.message.text);
+        if (isNaN(newPrice) || newPrice <= 0) {
+          await ctx.deleteMessage();
+          const errorMsg = await ctx.reply('⚠️ Цена должна быть числом больше нуля.', keyboards.backAndMainMenuKeyboard());
+          ctx.scene.state.lastValidationErrorMessageId = errorMsg.message_id;
+          return; // Остаемся в режиме редактирования до корректного ввода
+        }
+        accessory.price = newPrice;
+        success = await updateAccessory(accessory.id, accessory.name, accessory.price, userId); // Обновляем только цену
+      }
+      
+      await ctx.deleteMessage();
+      
+      if (success) {
+        if (ctx.scene.state.lastValidationErrorMessageId) {
+          try {
+            await ctx.telegram.deleteMessage(ctx.chat.id, ctx.scene.state.lastValidationErrorMessageId);
+            ctx.scene.state.lastValidationErrorMessageId = undefined;
+          } catch (e) {
+            logger.warn('Не удалось удалить предыдущее сообщение об ошибке валидации:', e);
+          }
+        }
+        // Перезагружаем данные для актуализации клавиатуры
+        accessories = await loadAccessoriesData(userId); 
+        accessory = accessories.find(a => a.id === accessoryId); // Получаем обновленный объект фурнитуры
+        await safeEdit(
+          ctx,
+          `✏️ Редактирование: ${accessory.name} - ${accessory.price} сом`,
+          editAccessoryKeyboard(accessory)
+        );
+        ctx.scene.state.editing = null;
+      } else {
+        const errorMsg = await ctx.reply('Ошибка при обновлении фурнитуры. Попробуйте снова.', keyboards.backAndMainMenuKeyboard());
+        ctx.scene.state.lastValidationErrorMessageId = errorMsg.message_id;
+      }
     } else {
-      accessory.price = parseInt(ctx.message.text);
+      logger.warn(`Фурнитура с ID ${accessoryId} не найдена для редактирования.`);
+      await ctx.deleteMessage();
+      await safeEdit(ctx, 'Фурнитура не найдена. Попробуйте снова.', accessoriesKeyboard(await loadAccessoriesData(userId))); // Передаем userId
+      ctx.scene.state.editing = null;
     }
-    
-    saveAccessories(accessories);
+  } else {
+    // Неожиданный текстовый ввод
     await ctx.deleteMessage();
-    
-    await safeEdit(
-      ctx,
-      `✏️ Редактирование: ${accessory.name} - ${accessory.price} сом`,
-      editAccessoryKeyboard(accessory)
-    );
-    ctx.scene.state.editing = null;
+    const errorMsg = await ctx.reply('Пожалуйста, используйте кнопки или введите запрашиваемую информацию.', keyboards.backAndMainMenuKeyboard());
+    ctx.scene.state.lastValidationErrorMessageId = errorMsg.message_id;
   }
 });
 
-// Навигация
-scene.action('back_to_accessories', async (ctx) => {
-  await ctx.answerCbQuery();
+// Новая кнопка: Сброс цен на фурнитуру
+scene.action('reset_accessories', async (ctx) => {
+  const userId = ctx.from.id; // Получаем ID пользователя
+  await ctx.answerCbQuery('Сброс цен на фурнитуру...');
+  const success = await resetAccessoriesToDefault(userId); // Вызываем новую функцию сброса
+
+  if (success) {
+    await ctx.answerCbQuery('Цены на фурнитуру сброшены до стандартных!');
+  } else {
+    await ctx.answerCbQuery('Ошибка при сбросе цен на фурнитуру.');
+  }
+
+  // Обновляем клавиатуру, загружая стандартные данные
   await safeEdit(
     ctx,
     '🔩 Управление фурнитурой:',
-    accessoriesKeyboard(loadAccessories())
+    accessoriesKeyboard(await loadAccessoriesData(userId)) // Передаем userId
   );
 });
 
-scene.action('exit_to_menu', async (ctx) => {
+// Обработчик для универсальной кнопки "Назад"
+scene.action('back_action', async (ctx) => {
   await ctx.answerCbQuery();
-  // Удаляем сообщение сцены фурнитуры
-  if (ctx.session.mainMessage && ctx.session.mainMessage.message_id) {
+  const userId = ctx.from.id;
+  if (ctx.scene.state.waitingForAccessory) {
+    // Если в режиме добавления, вернуться к главному меню фурнитуры
+    await safeEdit(
+      ctx,
+      '🔩 Управление фурнитурой:',
+      accessoriesKeyboard(await loadAccessoriesData(userId))
+    );
+    ctx.scene.state.waitingForAccessory = false;
+  } else if (ctx.scene.state.editing) {
+    // Если в режиме редактирования поля, вернуться к меню редактирования конкретной фурнитуры
+    const { accessoryId } = ctx.scene.state.editing;
+    const accessories = await loadAccessoriesData(userId);
+    const accessory = accessories.find(a => a.id === accessoryId);
+    if (accessory) {
+      await safeEdit(
+        ctx,
+        `✏️ Редактирование: ${accessory.name} - ${accessory.price} сом`,
+        editAccessoryKeyboard(accessory)
+      );
+    }
+    ctx.scene.state.editing = null; // Сбросить состояние редактирования
+  } else {
+    // В остальных случаях вернуться в главное меню фурнитуры или в основное меню бота
+    await safeEdit(
+      ctx,
+      '🔩 Управление фурнитурой:',
+      accessoriesKeyboard(await loadAccessoriesData(userId))
+    );
+  }
+});
+
+// Навигация (exit_to_menu переименовано в to_menu для унификации)
+scene.action('to_menu', async (ctx) => {
+  await ctx.answerCbQuery();
+  if (ctx.scene.state.mainMessage && ctx.scene.state.mainMessage.message_id) {
     try {
-      await ctx.telegram.deleteMessage(ctx.chat.id, ctx.session.mainMessage.message_id);
-      ctx.session.mainMessage = undefined; // Очищаем ссылку
+      await ctx.telegram.deleteMessage(ctx.chat.id, ctx.scene.state.mainMessage.message_id);
+      ctx.scene.state.mainMessage = undefined; 
     } catch (e) {
-      console.warn('Не удалось удалить сообщение сцены accessoriesManager при выходе в меню:', e);
+      logger.warn('Не удалось удалить сообщение сцены accessoriesScene при выходе в меню:', e);
     }
   }
-  // Отправляем новое главное меню
-  const userId = ctx.from.id;
-  const users = loadUsers();
-  const user = users.find(u => u.id === userId);
-  const isAdmin = user && user.id === ADMIN_ID;
-
-  const newMainMenuMsg = await ctx.reply('Главное меню:', getMainMenuKeyboard(isAdmin)); // Используем новую функцию
-  ctx.session.mainMessage = newMainMenuMsg;
-
   ctx.scene.leave();
+  const userId = ctx.from.id;
+  const user = await findUser(userId);
+  const isAdmin = user && user.isAdmin;
+  const msg = await ctx.reply('Добро пожаловать!', await keyboards.mainMenu(isAdmin));
+  ctx.session.mainMessage = msg;
 });
 
 module.exports = scene;

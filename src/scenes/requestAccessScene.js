@@ -1,6 +1,9 @@
 const { Scenes, Markup } = require('telegraf');
-const { loadUsers, saveUsers } = require('../utils/userManagement');
-const mainMenuKeyboard = require('../keyboards/mainMenuKeyboard');
+// const { loadUsers, saveUsers } = require('../utils/userManagement'); // Удаляем старый импорт
+const { addUser, findUser } = require('../utils/userManagement'); // Используем новые асинхронные функции
+// const mainMenuKeyboard = require('../keyboards/mainMenuKeyboard'); // Удаляем старый импорт
+const keyboards = require('../keyboards/keyboards'); // Используем новый импорт для всех клавиатур
+const logger = require('../utils/logger'); // Добавляем импорт логгера
 
 // Удаляем ADMIN_ID отсюда, он будет передан через ctx.scene.enter
 // const ADMIN_ID = parseInt(process.env.ADMIN_ID);
@@ -21,12 +24,12 @@ async function safeEdit(ctx, text, extra) {
         extra
       );
     } catch (e) {
-      console.error('Не удалось отредактировать существующее сообщение в requestAccessScene, отправляю новое:', e);
+      logger.error('Не удалось отредактировать существующее сообщение в requestAccessScene, отправляю новое:', e); // Изменено на logger.error
       const newMsg = await ctx.reply(text, extra);
       ctx.scene.state.mainMessage = newMsg;
     }
   } else {
-    console.warn('Не найдено действительное mainMessage в requestAccessScene, отправляю новое сообщение.');
+    logger.warn('Не найдено действительное mainMessage в requestAccessScene, отправляю новое сообщение.'); // Изменено на logger.warn
     const newMsg = await ctx.reply(text, extra);
     ctx.scene.state.mainMessage = newMsg;
   }
@@ -39,7 +42,7 @@ scene.enter(async (ctx) => {
       await ctx.telegram.deleteMessage(ctx.chat.id, ctx.scene.state.lastValidationErrorMessageId);
       ctx.scene.state.lastValidationErrorMessageId = undefined;
     } catch (e) {
-      console.warn('Не удалось удалить сообщение об ошибке валидации в requestAccessScene:', e);
+      logger.warn('Не удалось удалить сообщение об ошибке валидации в requestAccessScene:', e); // Изменено на logger.warn
     }
   }
 
@@ -47,9 +50,8 @@ scene.enter(async (ctx) => {
   ctx.scene.state.request = {}; // Инициализируем объект для хранения данных заявки
   // Всегда отправляем новое сообщение при входе в сцену запроса доступа
   const msg = await ctx.reply(
-    `📝 Для получения доступа, пожалуйста, ответьте на несколько вопросов.
-Введите ваше имя:`,
-    Markup.inlineKeyboard([[{ text: '❌ Отмена', callback_data: 'to_menu' }]])
+    `📝 Для получения доступа, пожалуйста, ответьте на несколько вопросов.\nВведите ваше имя:`,
+    keyboards.backAndMainMenuKeyboard() // Заменено на универсальную клавиатуру
   );
   ctx.scene.state.mainMessage = msg;
   ctx.scene.state.waitingForName = true;
@@ -62,7 +64,7 @@ scene.on('text', async (ctx) => {
       await ctx.telegram.deleteMessage(ctx.chat.id, ctx.scene.state.lastValidationErrorMessageId);
       ctx.scene.state.lastValidationErrorMessageId = undefined;
     } catch (e) {
-      console.warn('Не удалось удалить сообщение об ошибке валидации в requestAccessScene:', e);
+      logger.warn('Не удалось удалить сообщение об ошибке валидации в requestAccessScene:', e); // Изменено на logger.warn
     }
   }
 
@@ -75,7 +77,7 @@ scene.on('text', async (ctx) => {
       try {
         await ctx.telegram.deleteMessage(ctx.chat.id, ctx.scene.state.mainMessage.message_id);
       } catch (e) {
-        console.warn('Не удалось удалить предыдущее сообщение бота для запроса имени:', e);
+        logger.warn('Не удалось удалить предыдущее сообщение бота для запроса имени:', e); // Изменено на logger.warn
       }
     }
 
@@ -99,36 +101,20 @@ scene.on('text', async (ctx) => {
     const newUserName = ctx.from.first_name || ctx.from.username;
     const requestData = ctx.scene.state.request;
 
-    // Загружаем пользователей и ищем существующего
-    const users = loadUsers();
-    let userToUpdate = users.find(u => u.id === newUserId);
+    // Используем findUser для проверки существования пользователя и addUser для добавления/обновления
+    let userToProcess = await findUser(newUserId); // Асинхронный вызов
 
-    if (userToUpdate) {
-      // Пользователь существует, обновляем его данные
-      userToUpdate.first_name = newUserName;
-      userToUpdate.username = ctx.from.username || null;
-      userToUpdate.name = requestData.name;
-      userToUpdate.phoneNumber = requestData.phone;
-      userToUpdate.source = requestData.source;
-      userToUpdate.status = 'pending'; // Всегда устанавливаем 'pending' при новом запросе
-      userToUpdate.role = 'guest'; // Всегда устанавливаем 'guest' при новом запросе
-      userToUpdate.requestDate = new Date().toISOString();
-    } else {
-      // Новый пользователь, создаем и добавляем
-      const newUser = {
-        id: newUserId,
-        first_name: newUserName,
-        username: ctx.from.username || null,
-        name: requestData.name,
-        phoneNumber: requestData.phone,
-        source: requestData.source,
-        status: 'pending', // Устанавливаем статус 'pending'
-        role: 'guest', // По умолчанию роль guest до одобрения
-        requestDate: new Date().toISOString() // Дата и время запроса
-      };
-      users.push(newUser);
-    }
-    saveUsers(users);
+    const userObject = {
+      id: newUserId,
+      telegram_username: ctx.from.username || null, // Обновляем telegram_username
+      name: requestData.name,
+      phoneNumber: requestData.phone,
+      source: requestData.source,
+      isApproved: false, // Всегда устанавливаем false при новой заявке
+      isAdmin: false, // Всегда устанавливаем false при новой заявке
+      addedBy: userToProcess && userToProcess.addedBy ? userToProcess.addedBy : null // Сохраняем, если уже есть, иначе null (будет установлено админом)
+    };
+    await addUser(userObject); // Асинхронный вызов: добавит или обновит пользователя
 
     const requestText = `🆕 *Новая заявка на доступ:*
 Пользователь: ${newUserName} (ID: ${newUserId})
@@ -144,21 +130,25 @@ scene.on('text', async (ctx) => {
     ]);
 
     try {
-      await ctx.telegram.sendMessage(ctx.scene.state.ADMIN_ID, requestText, { parse_mode: 'Markdown', ...adminKeyboard }); // Используем ADMIN_ID из состояния
+      await ctx.telegram.sendMessage(ctx.scene.state.ADMIN_ID, requestText, { parse_mode: 'Markdown', ...adminKeyboard });
     } catch (e) {
-      console.error('Не удалось отправить заявку администратору:', e);
-      await safeEdit(ctx, 'Произошла ошибка при отправке заявки. Попробуйте позже.', Markup.inlineKeyboard([[{ text: '❌ Отмена', callback_data: 'to_menu' }]]));
+      logger.error('Не удалось отправить заявку администратору:', e); // Изменено на logger.error
+      await safeEdit(ctx, 'Произошла ошибка при отправке заявки. Попробуйте позже.', keyboards.backAndMainMenuKeyboard()); // Добавлена клавиатура
       ctx.scene.leave();
       return;
     }
 
     // Уведомление пользователю
-    await safeEdit(ctx, '✅ Ваша заявка успешно отправлена на рассмотрение администратору. Ожидайте уведомления.', mainMenuKeyboard);
+    // Определяем isAdmin для клавиатуры главного меню
+    const userId = ctx.from.id;
+    const user = await findUser(userId); // Теперь findUser асинхронная
+    const isAdmin = user && user.isAdmin; // Используем isAdmin из обновленных данных пользователя
+    await safeEdit(ctx, '✅ Ваша заявка успешно отправлена на рассмотрение администратору. Ожидайте уведомления.', await keyboards.mainMenu(isAdmin)); // Асинхронный вызов, передаем isAdmin
     ctx.scene.leave();
   } else {
     // Неожиданный текстовый ввод
     await ctx.deleteMessage(); // Удаляем некорректный ввод пользователя
-    const errorMsg = await ctx.reply('Пожалуйста, используйте кнопки или введите запрашиваемую информацию.');
+    const errorMsg = await ctx.reply('Пожалуйста, используйте кнопки или введите запрашиваемую информацию.', keyboards.backAndMainMenuKeyboard()); // Добавлена клавиатура
     ctx.scene.state.lastValidationErrorMessageId = errorMsg.message_id;
   }
 });
@@ -170,7 +160,7 @@ scene.on('contact', async (ctx) => {
       await ctx.telegram.deleteMessage(ctx.chat.id, ctx.scene.state.lastValidationErrorMessageId);
       ctx.scene.state.lastValidationErrorMessageId = undefined;
     } catch (e) {
-      console.warn('Не удалось удалить сообщение об ошибке валидации в requestAccessScene:', e);
+      logger.warn('Не удалось удалить сообщение об ошибке валидации в requestAccessScene:', e); // Изменено на logger.warn
     }
   }
 
@@ -183,14 +173,14 @@ scene.on('contact', async (ctx) => {
       try {
         await ctx.telegram.deleteMessage(ctx.chat.id, ctx.scene.state.mainMessage.message_id);
       } catch (e) {
-        console.warn('Не удалось удалить предыдущее сообщение бота для запроса телефона:', e);
+        logger.warn('Не удалось удалить предыдущее сообщение бота для запроса телефона:', e); // Изменено на logger.warn
       }
     }
 
     // Отправляем новое сообщение с запросом источника и инлайн-клавиатурой
     const newMsg = await ctx.reply(
       '🌍 Откуда вы узнали о нас?',
-      Markup.inlineKeyboard([[{ text: '❌ Отмена', callback_data: 'to_menu' }]])
+      keyboards.backAndMainMenuKeyboard() // Заменено на универсальную клавиатуру
     );
     ctx.scene.state.mainMessage = newMsg; // Обновляем mainMessage на новое сообщение
 
@@ -199,8 +189,41 @@ scene.on('contact', async (ctx) => {
   } else {
     // Неожиданный контакт
     await ctx.deleteMessage(); // Удаляем некорректный ввод пользователя
-    const errorMsg = await ctx.reply('Пожалуйста, поделитесь своим номером телефона кнопкой.');
+    const errorMsg = await ctx.reply('Пожалуйста, поделитесь своим номером телефона кнопкой.', keyboards.backAndMainMenuKeyboard()); // Добавлена клавиатура
     ctx.scene.state.lastValidationErrorMessageId = errorMsg.message_id;
+  }
+});
+
+// Обработчик для универсальной кнопки "Назад"
+scene.action('back_action', async (ctx) => {
+  await ctx.answerCbQuery();
+  if (ctx.scene.state.waitingForSource) {
+    // Из "Откуда вы узнали о нас?" -> "Поделитесь номером телефона"
+    const newMsg = await ctx.reply(
+      '📱 Пожалуйста, поделитесь своим номером телефона (кнопкой или текстом):',
+      Markup.keyboard([[{ text: 'Поделиться номером телефона', request_contact: true }]])
+        .resize()
+        .oneTime()
+    );
+    ctx.scene.state.mainMessage = newMsg;
+    ctx.scene.state.waitingForSource = false;
+    ctx.scene.state.waitingForPhone = true;
+  } else if (ctx.scene.state.waitingForName) {
+    // Из "Введите ваше имя" -> Главное меню
+    await ctx.scene.leave();
+    const userId = ctx.from.id;
+    const user = await findUser(userId);
+    const isAdmin = user && user.isAdmin;
+    const msg = await ctx.reply('Добро пожаловать!', await keyboards.mainMenu(isAdmin));
+    ctx.session.mainMessage = msg;
+  } else {
+    // Если состояние не определено (например, после отправки заявки, но не закрытой сцены), вернуться в главное меню
+    await ctx.scene.leave();
+    const userId = ctx.from.id;
+    const user = await findUser(userId);
+    const isAdmin = user && user.isAdmin;
+    const msg = await ctx.reply('Добро пожаловать!', await keyboards.mainMenu(isAdmin));
+    ctx.session.mainMessage = msg;
   }
 });
 
@@ -212,11 +235,16 @@ scene.action('to_menu', async (ctx) => {
       await ctx.telegram.deleteMessage(ctx.chat.id, ctx.scene.state.mainMessage.message_id);
       ctx.scene.state.mainMessage = undefined; // Очищаем ссылку
     } catch (e) {
-      console.warn('Не удалось удалить сообщение сцены requestAccess при выходе в меню:', e);
+      logger.warn('Не удалось удалить сообщение сцены requestAccess при выходе в меню:', e);
     }
   }
   // Отправляем новое главное меню
-  const newMainMenuMsg = await ctx.reply('Главное меню:', mainMenuKeyboard);
+  // Определяем isAdmin для клавиатуры главного меню перед выходом
+  const userId = ctx.from.id;
+  const user = await findUser(userId); // Теперь findUser асинхронная
+  const isAdmin = user && user.isAdmin; // Используем isAdmin из обновленных данных пользователя
+
+  const newMainMenuMsg = await ctx.reply('Главное меню:', await keyboards.mainMenu(isAdmin)); // Асинхронный вызов, передаем isAdmin
   ctx.session.mainMessage = newMainMenuMsg;
 
   ctx.scene.leave();
