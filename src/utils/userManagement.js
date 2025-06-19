@@ -97,7 +97,16 @@ async function deleteUser(userId) {
 
 async function findAllUsers() {
   const res = await query('SELECT * FROM users ORDER BY id');
-  return res.rows;
+  return res.rows.map(row => ({
+    id: row.id,
+    telegram_username: row.telegram_username,
+    name: row.name,
+    phoneNumber: row.phone_number,
+    source: row.source,
+    addedBy: row.added_by_admin_id,
+    isAdmin: row.is_admin,
+    isApproved: row.is_approved
+  }));
 }
 
 async function findAllApprovedUsers() {

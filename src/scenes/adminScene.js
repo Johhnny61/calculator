@@ -67,20 +67,23 @@ adminScene.action('view_users', async (ctx) => {
     userListText += 'Нет зарегистрированных пользователей.';
   } else {
     users.forEach(user => {
-      userListText += `\n*ID:* ${user.id}\n*Имя:* ${user.name || user.telegram_username || 'N/A'}\n*Телефон:* ${user.phoneNumber || 'N/A'}\n*Откуда:* ${user.source || 'N/A'}\n*Роль:* ${user.role || (user.isApproved ? 'approved user' : 'guest')}\n*Статус:* ${user.isApproved ? 'Одобрен' : 'Ожидает'}\n*Добавлен:* ${user.addedBy ? user.addedBy : 'N/A'}\n`;
+      userListText += `\n*ID:* \`${user.id}\`\n*Имя:* ${user.name || user.telegram_username || 'N/A'}\n*Телефон:* ${user.phoneNumber || 'N/A'}\n*Роль/Источник:* ${user.source || 'N/A'}\n*Статус:* ${user.isApproved ? 'Одобрен' : 'Ожидает'}\n*Админ:* ${user.isAdmin ? 'Да' : 'Нет'}\n*Добавлен админом:* ${user.addedBy || 'N/A'}\n`;
     });
   }
   
   await safeEdit(
     ctx,
     userListText,
-    Markup.inlineKeyboard([
-      ...users.map(user => [
-        Markup.button.callback(`Изменить роль ${user.id}`, `edit_role_${user.id}`),
-        Markup.button.callback(`Удалить ${user.id}`, `delete_user_${user.id}`)
+    {
+      ...Markup.inlineKeyboard([
+        ...users.map(user => [
+          Markup.button.callback(`Изменить роль ${user.id}`, `edit_role_${user.id}`),
+          Markup.button.callback(`Удалить ${user.id}`, `delete_user_${user.id}`)
+        ]),
+        [Markup.button.callback('⬅️ Назад', 'back_action')]
       ]),
-      [Markup.button.callback('⬅️ Назад', 'back_action')]
-    ])
+      parse_mode: 'Markdown'
+    }
   );
 });
 
@@ -224,7 +227,7 @@ adminScene.on('message', async (ctx) => {
       const user = await findUser(userId);
 
       if (user) {
-        user.role = newRole;
+        user.source = newRole;
         user.isApproved = true;
         user.addedBy = ctx.from.id;
         user.isAdmin = (newRole === 'admin');
@@ -435,29 +438,32 @@ adminScene.action('back_action', async (ctx) => {
       userListText += 'Нет зарегистрированных пользователей.';
     } else {
       users.forEach(user => {
-        userListText += `\n*ID:* ${user.id}\n*Имя:* ${user.name || user.telegram_username || 'N/A'}\n*Телефон:* ${user.phoneNumber || 'N/A'}\n*Откуда:* ${user.source || 'N/A'}\n*Роль:* ${user.role || (user.isApproved ? 'approved user' : 'guest')}\n*Статус:* ${user.isApproved ? 'Одобрен' : 'Ожидает'}\n*Добавлен:* ${user.addedBy ? user.addedBy : 'N/A'}\n`;
+        userListText += `\n*ID:* \`${user.id}\`\n*Имя:* ${user.name || user.telegram_username || 'N/A'}\n*Телефон:* ${user.phoneNumber || 'N/A'}\n*Роль/Источник:* ${user.source || 'N/A'}\n*Статус:* ${user.isApproved ? 'Одобрен' : 'Ожидает'}\n*Админ:* ${user.isAdmin ? 'Да' : 'Нет'}\n*Добавлен админом:* ${user.addedBy || 'N/A'}\n`;
       });
     }
     await safeEdit(
       ctx,
       userListText,
-      Markup.inlineKeyboard([
-        ...users.map(user => [
-          Markup.button.callback(`Изменить роль ${user.id}`, `edit_role_${user.id}`),
-          Markup.button.callback(`Удалить ${user.id}`, `delete_user_${user.id}`)
+      {
+        ...Markup.inlineKeyboard([
+          ...users.map(user => [
+            Markup.button.callback(`Изменить роль ${user.id}`, `edit_role_${user.id}`),
+            Markup.button.callback(`Удалить ${user.id}`, `delete_user_${user.id}`)
+          ]),
+          [Markup.button.callback('⬅️ Назад', 'back_action')]
         ]),
-        [Markup.button.callback('⬅️ Назад', 'back_action')]
-      ])
+        parse_mode: 'Markdown'
+      }
     );
     ctx.scene.state.waitingForRole = false;
     ctx.scene.state.editingUserId = undefined;
   } else {
-    await ctx.scene.leave();
-    const userId = ctx.from.id;
-    const user = await findUser(userId);
-    const isAdmin = user && user.isAdmin;
-    const msg = await ctx.reply('Добро пожаловать!', await keyboards.mainMenu(isAdmin));
-    ctx.session.mainMessage = msg;
+    // По умолчанию, если никакое состояние не активно, возвращаемся в главное меню админки
+    await safeEdit(
+      ctx,
+      '🛠️ Админ панель:',
+      getAdminMenuKeyboard()
+    );
   }
 });
 
