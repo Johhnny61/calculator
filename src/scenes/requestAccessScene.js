@@ -8,7 +8,7 @@ const logger = require('../utils/logger'); // Добавляем импорт л
 // Удаляем ADMIN_ID отсюда, он будет передан через ctx.scene.enter
 // const ADMIN_ID = parseInt(process.env.ADMIN_ID);
 
-const scene = new Scenes.BaseScene('requestAccess');
+const requestAccessScene = new Scenes.BaseScene('requestAccessScene');
 
 // Универсальная функция безопасного редактирования сообщения (как в других сценах)
 async function safeEdit(ctx, text, extra) {
@@ -35,7 +35,7 @@ async function safeEdit(ctx, text, extra) {
   }
 }
 
-scene.enter(async (ctx) => {
+requestAccessScene.enter(async (ctx) => {
   // Удаляем предыдущее сообщение об ошибке валидации, если оно было
   if (ctx.scene.state.lastValidationErrorMessageId) {
     try {
@@ -57,7 +57,7 @@ scene.enter(async (ctx) => {
   ctx.scene.state.waitingForName = true;
 });
 
-scene.on('text', async (ctx) => {
+requestAccessScene.on('text', async (ctx) => {
   // Удаляем предыдущее сообщение об ошибке валидации, если оно было
   if (ctx.scene.state.lastValidationErrorMessageId) {
     try {
@@ -153,7 +153,7 @@ scene.on('text', async (ctx) => {
   }
 });
 
-scene.on('contact', async (ctx) => {
+requestAccessScene.on('contact', async (ctx) => {
   // Удаляем предыдущее сообщение об ошибке валидации, если оно было
   if (ctx.scene.state.lastValidationErrorMessageId) {
     try {
@@ -195,7 +195,7 @@ scene.on('contact', async (ctx) => {
 });
 
 // Обработчик для универсальной кнопки "Назад"
-scene.action('back_action', async (ctx) => {
+requestAccessScene.action('back_action', async (ctx) => {
   await ctx.answerCbQuery();
   if (ctx.scene.state.waitingForSource) {
     // Из "Откуда вы узнали о нас?" -> "Поделитесь номером телефона"
@@ -227,7 +227,7 @@ scene.action('back_action', async (ctx) => {
   }
 });
 
-scene.action('to_menu', async (ctx) => {
+requestAccessScene.action('to_menu', async (ctx) => {
   await ctx.answerCbQuery();
   // Удаляем сообщение сцены запроса доступа
   if (ctx.scene.state.mainMessage && ctx.scene.state.mainMessage.message_id) {
@@ -250,4 +250,4 @@ scene.action('to_menu', async (ctx) => {
   ctx.scene.leave();
 });
 
-module.exports = scene; 
+module.exports = { requestAccessScene }; 

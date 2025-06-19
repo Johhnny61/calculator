@@ -5,9 +5,9 @@ const { findUser } = require('../utils/userManagement');
 const { query } = require('../db');
 
 const ADMIN_ID = parseInt(process.env.ADMIN_ID);
-const scene = new Scenes.BaseScene('supportScene');
+const supportScene = new Scenes.BaseScene('supportScene');
 
-scene.enter(async (ctx) => {
+supportScene.enter(async (ctx) => {
   ctx.scene.state.ticket = {};
   await helpers.safeEdit(ctx, 
     'Пожалуйста, прикрепите ОДНО фото (скриншот), иллюстрирующее проблему.',
@@ -18,7 +18,7 @@ scene.enter(async (ctx) => {
   ctx.scene.state.waitingForPhoto = true;
 });
 
-scene.on('photo', async (ctx) => {
+supportScene.on('photo', async (ctx) => {
   if (ctx.scene.state.waitingForPhoto) {
     const photo = ctx.message.photo.pop(); // Берем самое большое разрешение
     ctx.scene.state.ticket.file_id = photo.file_id;
@@ -35,7 +35,7 @@ scene.on('photo', async (ctx) => {
   }
 });
 
-scene.on('text', async (ctx) => {
+supportScene.on('text', async (ctx) => {
   if (ctx.scene.state.waitingForMessage) {
     ctx.scene.state.ticket.message = ctx.message.text;
     ctx.scene.state.waitingForMessage = false;
@@ -75,13 +75,13 @@ scene.on('text', async (ctx) => {
   }
 });
 
-scene.action('back_to_profile', async (ctx) => {
+supportScene.action('back_to_profile', async (ctx) => {
   await ctx.answerCbQuery();
   await ctx.scene.enter('profile');
 });
 
 // Заглушка на случай если пользователь отправит что-то не то
-scene.on('message', async (ctx) => {
+supportScene.on('message', async (ctx) => {
   try {
     await ctx.deleteMessage();
   } catch (e) { /* ignore */ }
@@ -90,4 +90,4 @@ scene.on('message', async (ctx) => {
   }
 });
 
-module.exports = scene; 
+module.exports = { supportScene }; 

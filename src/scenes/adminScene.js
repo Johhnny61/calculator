@@ -6,7 +6,7 @@ const { setUsdToKgsRate } = require('../utils/helpers');
 
 const ADMIN_ID = parseInt(process.env.ADMIN_ID);
 
-const scene = new Scenes.BaseScene('adminPanel');
+const adminScene = new Scenes.BaseScene('adminScene');
 
 // Универсальная функция безопасного редактирования сообщения
 async function safeEdit(ctx, text, extra) {
@@ -41,7 +41,7 @@ const getAdminMenuKeyboard = () => Markup.inlineKeyboard([
   [{ text: '🔙 В главное меню', callback_data: 'to_menu' }]
 ]);
 
-scene.enter(async (ctx) => {
+adminScene.enter(async (ctx) => {
   if (ctx.scene.state.lastValidationErrorMessageId) {
     try {
       await ctx.telegram.deleteMessage(ctx.chat.id, ctx.scene.state.lastValidationErrorMessageId);
@@ -58,7 +58,7 @@ scene.enter(async (ctx) => {
   ctx.scene.state.mainMessage = msg;
 });
 
-scene.action('view_users', async (ctx) => {
+adminScene.action('view_users', async (ctx) => {
   await ctx.answerCbQuery();
   const users = await findAllUsers();
   let userListText = `👥 *Список пользователей:*\n`;
@@ -78,56 +78,56 @@ scene.action('view_users', async (ctx) => {
         Markup.button.callback(`Изменить роль ${user.id}`, `edit_role_${user.id}`),
         Markup.button.callback(`Удалить ${user.id}`, `delete_user_${user.id}`)
       ]),
-      [keyboards.backAndMainMenuKeyboard().reply_markup.inline_keyboard[0][0]]
+      [Markup.button.callback('⬅️ Назад', 'back_action')]
     ])
   );
 });
 
-scene.action('add_new_user', async (ctx) => {
+adminScene.action('add_new_user', async (ctx) => {
   await ctx.answerCbQuery();
   await safeEdit(
     ctx,
     '✏️ Введите ID Telegram пользователя, которого хотите добавить: ',
-    keyboards.backAndMainMenuKeyboard()
+    keyboards.getBackKeyboard()
   );
   ctx.scene.state.waitingForNewUserId = true;
 });
 
-scene.action(/^edit_role_(.+)$/, async (ctx) => {
+adminScene.action(/^edit_role_(.+)$/, async (ctx) => {
   const userIdToEdit = parseInt(ctx.match[1]);
   await ctx.answerCbQuery();
   ctx.scene.state.editingUserId = userIdToEdit;
   await safeEdit(
     ctx,
     `Введите новую роль для пользователя ${userIdToEdit} (guest, fabric, customer, supplier, admin):`,
-    keyboards.backAndMainMenuKeyboard()
+    keyboards.getBackKeyboard()
   );
   ctx.scene.state.waitingForRole = true;
 });
 
-scene.action('set_usd_rate', async (ctx) => {
+adminScene.action('set_usd_rate', async (ctx) => {
   await ctx.answerCbQuery();
   await safeEdit(
     ctx,
     '💰 Введите актуальный курс USD к KGS (например: 89.50):',
-    keyboards.backAndMainMenuKeyboard()
+    keyboards.getBackKeyboard()
   );
   ctx.scene.state.waitingForUsdRate = true;
 });
 
-scene.action('skip_phone_number', async (ctx) => {
+adminScene.action('skip_phone_number', async (ctx) => {
   await ctx.answerCbQuery();
   ctx.scene.state.newUserPhone = null;
   await safeEdit(
     ctx,
     `Введите источник, откуда пришел пользователь ${ctx.scene.state.newUserName} (необязательно):`,
-    keyboards.backAndMainMenuKeyboard()
+    keyboards.getBackKeyboard()
   );
   ctx.scene.state.waitingForNewUserPhone = false;
   ctx.scene.state.waitingForNewUserSource = true;
 });
 
-scene.action(/^delete_user_(.+)$/, async (ctx) => {
+adminScene.action(/^delete_user_(.+)$/, async (ctx) => {
   const userIdToDelete = parseInt(ctx.match[1]);
   await ctx.answerCbQuery();
 
@@ -148,7 +148,7 @@ scene.action(/^delete_user_(.+)$/, async (ctx) => {
   }
 });
 
-scene.on('text', async (ctx) => {
+adminScene.on('text', async (ctx) => {
   if (ctx.scene.state.lastValidationErrorMessageId) {
     try {
       await ctx.telegram.deleteMessage(ctx.chat.id, ctx.scene.state.lastValidationErrorMessageId);
@@ -194,12 +194,12 @@ scene.on('text', async (ctx) => {
         }
       } else {
         await ctx.deleteMessage();
-        const errorMsg = await ctx.reply('Пользователь не найден.', keyboards.backAndMainMenuKeyboard());
+        const errorMsg = await ctx.reply('Пользователь не найден.', keyboards.getBackKeyboard());
         ctx.scene.state.lastValidationErrorMessageId = errorMsg.message_id;
       }
     } else {
       await ctx.deleteMessage();
-      const errorMsg = await ctx.reply('Некорректная роль. Допустимые роли: guest, fabric, customer, supplier, admin.', keyboards.backAndMainMenuKeyboard());
+      const errorMsg = await ctx.reply('Некорректная роль. Допустимые роли: guest, fabric, customer, supplier, admin.', keyboards.getBackKeyboard());
       ctx.scene.state.lastValidationErrorMessageId = errorMsg.message_id;
     }
     ctx.scene.state.editingUserId = undefined;
@@ -209,7 +209,7 @@ scene.on('text', async (ctx) => {
 
     if (isNaN(newUserId) || newUserId <= 0) {
       await ctx.deleteMessage();
-      const errorMsg = await ctx.reply('⚠️ Неверный формат ID. Введите числовое ID Telegram пользователя.', keyboards.backAndMainMenuKeyboard());
+      const errorMsg = await ctx.reply('⚠️ Неверный формат ID. Введите числовое ID Telegram пользователя.', keyboards.getBackKeyboard());
       ctx.scene.state.lastValidationErrorMessageId = errorMsg.message_id;
       return;
     }
@@ -217,7 +217,7 @@ scene.on('text', async (ctx) => {
     const existingUser = await findUser(newUserId);
     if (existingUser) {
       await ctx.deleteMessage();
-      const errorMsg = await ctx.reply('⚠️ Пользователь с таким ID уже существует.', keyboards.backAndMainMenuKeyboard());
+      const errorMsg = await ctx.reply('⚠️ Пользователь с таким ID уже существует.', keyboards.getBackKeyboard());
       ctx.scene.state.lastValidationErrorMessageId = errorMsg.message_id;
       ctx.scene.state.waitingForNewUserId = false;
       return; 
@@ -227,7 +227,7 @@ scene.on('text', async (ctx) => {
     await safeEdit(
       ctx,
       `Введите имя (Telegram username) для пользователя с ID ${newUserId}:`,
-      keyboards.backAndMainMenuKeyboard()
+      keyboards.getBackKeyboard()
     );
     ctx.scene.state.waitingForNewUserId = false;
     ctx.scene.state.waitingForNewUserName = true;
@@ -239,7 +239,7 @@ scene.on('text', async (ctx) => {
     await safeEdit(
       ctx,
       `Введите номер телефона для пользователя ${newUserName} (необязательно):`,
-      keyboards.backAndMainMenuKeyboard()
+      keyboards.getBackKeyboard()
     );
     ctx.scene.state.waitingForNewUserName = false;
     ctx.scene.state.waitingForNewUserPhone = true;
@@ -248,7 +248,7 @@ scene.on('text', async (ctx) => {
     const newPhoneNumber = ctx.message.text.trim();
     if (!/^[0-9+()\s-]+$/.test(newPhoneNumber)) {
       await ctx.deleteMessage();
-      const errorMsg = await ctx.reply('⚠️ Неверный формат номера телефона. Используйте только цифры, +, (, ), -, пробелы.', keyboards.backAndMainMenuKeyboard());
+      const errorMsg = await ctx.reply('⚠️ Неверный формат номера телефона. Используйте только цифры, +, (, ), -, пробелы.', keyboards.getBackKeyboard());
       ctx.scene.state.lastValidationErrorMessageId = errorMsg.message_id;
       return;
     }
@@ -257,7 +257,7 @@ scene.on('text', async (ctx) => {
     await safeEdit(
       ctx,
       `Введите источник, откуда пришел пользователь ${ctx.scene.state.newUserName} (необязательно):`,
-      keyboards.backAndMainMenuKeyboard()
+      keyboards.getBackKeyboard()
     );
     ctx.scene.state.waitingForNewUserPhone = false;
     ctx.scene.state.waitingForNewUserSource = true;
@@ -295,7 +295,7 @@ scene.on('text', async (ctx) => {
         logger.warn(`Не удалось уведомить нового пользователя ${newUserObj.id}:`, e);
       }
     } else {
-      const errorMsg = await ctx.reply('Ошибка при добавлении пользователя. Попробуйте снова.', keyboards.backAndMainMenuKeyboard());
+      const errorMsg = await ctx.reply('Ошибка при добавлении пользователя. Попробуйте снова.', keyboards.getBackKeyboard());
       ctx.scene.state.lastValidationErrorMessageId = errorMsg.message_id;
     }
     ctx.scene.state.waitingForNewUserSource = false;
@@ -309,7 +309,7 @@ scene.on('text', async (ctx) => {
 
     if (isNaN(rate) || rate <= 0) {
       await ctx.deleteMessage();
-      const errorMsg = await ctx.reply('⚠️ Неверный формат курса. Введите число больше нуля (например: 89.50).', keyboards.backAndMainMenuKeyboard());
+      const errorMsg = await ctx.reply('⚠️ Неверный формат курса. Введите число больше нуля (например: 89.50).', keyboards.getBackKeyboard());
       ctx.scene.state.lastValidationErrorMessageId = errorMsg.message_id;
       return;
     }
@@ -324,19 +324,19 @@ scene.on('text', async (ctx) => {
         getAdminMenuKeyboard()
       );
     } else {
-      const errorMsg = await ctx.reply('Ошибка при установке курса USD к KGS. Попробуйте снова.', keyboards.backAndMainMenuKeyboard());
+      const errorMsg = await ctx.reply('Ошибка при установке курса USD к KGS. Попробуйте снова.', keyboards.getBackKeyboard());
       ctx.scene.state.lastValidationErrorMessageId = errorMsg.message_id;
     }
     ctx.scene.state.waitingForUsdRate = false;
 
   } else {
     await ctx.deleteMessage();
-    const errorMsg = await ctx.reply('Пожалуйста, используйте кнопки или введите запрашиваемую информацию.', keyboards.backAndMainMenuKeyboard());
+    const errorMsg = await ctx.reply('Пожалуйста, используйте кнопки или введите запрашиваемую информацию.', keyboards.getBackKeyboard());
     ctx.scene.state.lastValidationErrorMessageId = errorMsg.message_id;
   }
 });
 
-scene.action('back_action', async (ctx) => {
+adminScene.action('back_action', async (ctx) => {
   await ctx.answerCbQuery();
   if (ctx.scene.state.waitingForNewUserId || ctx.scene.state.waitingForUsdRate) {
     await safeEdit(
@@ -350,7 +350,7 @@ scene.action('back_action', async (ctx) => {
     await safeEdit(
       ctx,
       '✏️ Введите ID Telegram пользователя, которого хотите добавить: ',
-      keyboards.backAndMainMenuKeyboard()
+      keyboards.getBackKeyboard()
     );
     ctx.scene.state.waitingForNewUserName = false;
     ctx.scene.state.waitingForNewUserId = true;
@@ -358,7 +358,7 @@ scene.action('back_action', async (ctx) => {
     await safeEdit(
       ctx,
       `Введите имя (Telegram username) для пользователя с ID ${ctx.scene.state.newUserId}:`,
-      keyboards.backAndMainMenuKeyboard()
+      keyboards.getBackKeyboard()
     );
     ctx.scene.state.waitingForNewUserPhone = false;
     ctx.scene.state.waitingForNewUserName = true;
@@ -366,7 +366,7 @@ scene.action('back_action', async (ctx) => {
     await safeEdit(
       ctx,
       `Введите номер телефона для пользователя ${ctx.scene.state.newUserName} (необязательно):`,
-      keyboards.backAndMainMenuKeyboard()
+      keyboards.getBackKeyboard()
     );
     ctx.scene.state.waitingForNewUserSource = false;
     ctx.scene.state.waitingForNewUserPhone = true;
@@ -388,7 +388,7 @@ scene.action('back_action', async (ctx) => {
           Markup.button.callback(`Изменить роль ${user.id}`, `edit_role_${user.id}`),
           Markup.button.callback(`Удалить ${user.id}`, `delete_user_${user.id}`)
         ]),
-        [keyboards.backAndMainMenuKeyboard().reply_markup.inline_keyboard[0][0]]
+        [Markup.button.callback('⬅️ Назад', 'back_action')]
       ])
     );
     ctx.scene.state.waitingForRole = false;
@@ -403,7 +403,7 @@ scene.action('back_action', async (ctx) => {
   }
 });
 
-scene.action('to_menu', async (ctx) => {
+adminScene.action('to_menu', async (ctx) => {
   await ctx.answerCbQuery();
   if (ctx.scene.state.mainMessage && ctx.scene.state.mainMessage.message_id) {
     try {
@@ -421,4 +421,4 @@ scene.action('to_menu', async (ctx) => {
   ctx.session.mainMessage = msg;
 });
 
-module.exports = scene; 
+module.exports = { adminScene }; 

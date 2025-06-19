@@ -2,39 +2,35 @@ const { Markup } = require('telegraf');
 const helpers = require('../utils/helpers');
 const logger = require('../utils/logger');
 
-const getMainMenuKeyboard = (isAdmin = false) => {
+async function mainMenu(isAdmin = false) {
   const buttons = [
     [Markup.button.callback('📈 Рассчитать стоимость', 'go_calc')],
-    [Markup.button.callback('👤 Мой профиль', 'profile')],
+    [
+      Markup.button.callback('👤 Профиль', 'profile'),
+      Markup.button.callback('🗂️ Мои каталоги', 'my_catalogs')
+    ]
   ];
+
   if (isAdmin) {
     buttons.push([Markup.button.callback('🛠️ Админ панель', 'admin_panel')]);
   }
+
+  buttons.push([Markup.button.callback('🆘 Поддержка', 'support')]);
+
   return Markup.inlineKeyboard(buttons);
-};
+}
 
-const getProfileKeyboard = () => {
-  return Markup.inlineKeyboard([
-    [Markup.button.callback('⭐️ Подписка', 'subscription')],
-    [Markup.button.callback('📦 Ткани и Фурнитура', 'materials_management')],
-    [Markup.button.callback('🆘 Поддержка', 'support')],
-    [Markup.button.callback('🏠 Главное меню', 'to_menu')]
-  ]);
-};
-
-const getMaterialsKeyboard = () => {
+function profileMenu() {
   return Markup.inlineKeyboard([
     [
-      Markup.button.callback('Мои ткани', 'manage_my_fabrics'),
-      Markup.button.callback('Общие ткани', 'manage_global_fabrics')
+      Markup.button.callback('✏️ Имя', 'edit_name'),
+      Markup.button.callback('🖼️ Фото', 'edit_photo'),
     ],
     [
-      Markup.button.callback('Моя фурнитура', 'manage_my_accessories'),
-      Markup.button.callback('Общая фурнитура', 'manage_global_accessories')
+      Markup.button.callback('◀️ Назад', 'back_to_main_menu'),
     ],
-    [Markup.button.callback('⬅️ Назад в профиль', 'back_to_profile')]
   ]);
-};
+}
 
 const getCalculatorCatalogChoiceKeyboard = (materialType) => {
   return Markup.inlineKeyboard([
@@ -161,23 +157,33 @@ async function accessories(selectedAccessoryNames = [], userId, catalogType = 'a
   }
 }
 
+function materialsMenu() {
+  return Markup.inlineKeyboard([
+    [
+      Markup.button.callback('Мои ткани', 'manage_my_fabrics'),
+      Markup.button.callback('Общие ткани', 'manage_global_fabrics'),
+    ],
+    [
+      Markup.button.callback('Моя фурнитура', 'manage_my_accessories'),
+      Markup.button.callback('Общая фурнитура', 'manage_global_accessories'),
+    ],
+    [Markup.button.callback('◀️ Назад', 'back_to_main_menu')],
+  ]);
+}
+
+async function usdRateManagement(currentRate) {
+  // ... existing code ...
+  // ... existing code ...
+}
+
 module.exports = {
-  mainMenu: getMainMenuKeyboard, 
+  mainMenu,
   categories,
   subcategories,
   fabrics,
   accessories,
-  backAndMainMenuKeyboard,
-  getProfileKeyboard,
-  getMaterialsKeyboard,
   getCalculatorCatalogChoiceKeyboard,
-  getBackKeyboard
+  getBackKeyboard,
+  profileMenu,
+  materialsMenu,
 };
-
-// Новая функция для клавиатуры "Назад" и "Главное меню"
-function backAndMainMenuKeyboard() {
-  return Markup.inlineKeyboard([
-    [Markup.button.callback('⬅️ Назад', 'back_action')], // Предполагаемая универсальная кнопка "Назад"
-    [Markup.button.callback('🏠 Главное меню', 'to_menu')]
-  ]);
-}

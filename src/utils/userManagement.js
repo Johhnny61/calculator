@@ -25,8 +25,8 @@ async function loadUsers() {
 async function addUser(user) {
   try {
     await query(`
-      INSERT INTO users(id, telegram_username, name, phone_number, source, added_by_admin_id, is_admin, is_approved)
-      VALUES($1, $2, $3, $4, $5, $6, $7, $8)
+      INSERT INTO users(id, telegram_username, name, phone_number, source, added_by_admin_id, is_admin, is_approved, photo_file_id)
+      VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9)
       ON CONFLICT (id) DO UPDATE SET
         telegram_username = EXCLUDED.telegram_username,
         name = EXCLUDED.name,
@@ -35,6 +35,7 @@ async function addUser(user) {
         added_by_admin_id = EXCLUDED.added_by_admin_id,
         is_admin = EXCLUDED.is_admin,
         is_approved = EXCLUDED.is_approved,
+        photo_file_id = EXCLUDED.photo_file_id,
         updated_at = CURRENT_TIMESTAMP
     `, [
       user.id,
@@ -44,7 +45,8 @@ async function addUser(user) {
       user.source || null,
       user.addedBy || null,
       user.isAdmin || false,
-      user.isApproved || false
+      user.isApproved || false,
+      user.photo_file_id || null
     ]);
     logger.info(`User ${user.id} added/updated in DB.`);
     return true;
@@ -57,7 +59,7 @@ async function addUser(user) {
 // findUser теперь ищет пользователя в базе данных
 async function findUser(userId) {
   try {
-    const res = await query('SELECT id, telegram_username, name, phone_number, source, added_by_admin_id, is_admin, is_approved, subscription_type, subscription_end_date FROM users WHERE id = $1', [userId]);
+    const res = await query('SELECT id, telegram_username, name, phone_number, source, added_by_admin_id, is_admin, is_approved, subscription_type, subscription_end_date, photo_file_id FROM users WHERE id = $1', [userId]);
     if (res.rows.length > 0) {
       const row = res.rows[0];
       return {
@@ -70,7 +72,8 @@ async function findUser(userId) {
         isAdmin: row.is_admin,
         isApproved: row.is_approved,
         subscriptionType: row.subscription_type,
-        subscriptionEndDate: row.subscription_end_date
+        subscriptionEndDate: row.subscription_end_date,
+        photo_file_id: row.photo_file_id
       };
     }
     return null;

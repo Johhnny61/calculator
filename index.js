@@ -1,13 +1,13 @@
 require('dotenv').config();
 const { Telegraf, Scenes, session, Markup } = require('telegraf');
-const calculatorScene = require('./src/scenes/calculatorScene');
-const fabricsScene = require('./src/scenes/fabricsScene');
-const accessoriesScene = require('./src/scenes/accessoriesScene');
-const requestAccessScene = require('./src/scenes/requestAccessScene');
-const adminScene = require('./src/scenes/adminScene');
-const profileScene = require('./src/scenes/profileScene');
-const materialsScene = require('./src/scenes/materialsScene');
-const supportScene = require('./src/scenes/supportScene');
+const { calculatorScene } = require('./src/scenes/calculatorScene');
+const { fabricsScene } = require('./src/scenes/fabricsScene');
+const { accessoriesScene } = require('./src/scenes/accessoriesScene');
+const { requestAccessScene } = require('./src/scenes/requestAccessScene');
+const { adminScene } = require('./src/scenes/adminScene');
+const { profileScene } = require('./src/scenes/profileScene');
+const { materialsScene } = require('./src/scenes/materialsScene');
+const { supportScene } = require('./src/scenes/supportScene');
 const { findUser, addUser } = require('./src/utils/userManagement');
 const keyboards = require('./src/keyboards/keyboards');
 const logger = require('./src/utils/logger');
@@ -25,7 +25,7 @@ const stage = new Scenes.Stage([
   calculatorScene,
   profileScene,
   materialsScene,
-  supportScene
+  supportScene,
 ]);
 
 bot.use(session());
@@ -160,62 +160,30 @@ bot.start(async (ctx) => {
 });
 
 // Обработчики меню
-bot.action('go_calc', (ctx) => ctx.scene.enter('calculator'));
-
-bot.action('fabrics_manage', async (ctx) => {
-  const user = await findUser(ctx.from.id);
-  if (user && user.isApproved) {
-    await ctx.answerCbQuery();
-    if (ctx.session.mainMessage) {
-      try {
-        const editedMsg = await ctx.telegram.editMessageText(
-          ctx.chat.id,
-          ctx.session.mainMessage.message_id,
-          undefined,
-          '📦 Управление тканями:',
-          { reply_markup: { inline_keyboard: [[{ text: '🔙 В меню', callback_data: 'exit_to_menu' }]] } }
-        );
-        ctx.scene.enter('fabricsManager', { mainMessage: editedMsg });
-      } catch (e) {
-        logger.warn('Не удалось отредактировать сообщение главного меню для тканей, отправляю новое:', e);
-        const newMsg = await ctx.reply('📦 Управление тканями:', { reply_markup: { inline_keyboard: [[{ text: '🔙 В меню', callback_data: 'exit_to_menu' }]] } });
-        ctx.scene.enter('fabricsManager', { mainMessage: newMsg });
-      }
-    } else {
-      const newMsg = await ctx.reply('📦 Управление тканями:', { reply_markup: { inline_keyboard: [[{ text: '🔙 В меню', callback_data: 'exit_to_menu' }]] } });
-      logger.info('index.js: Передача newMsg в accessoriesManager (mainMessage не найдено):', newMsg);
-      ctx.scene.enter('fabricsManager', { mainMessage: newMsg });
-    }
-  } else {
-    await ctx.answerCbQuery('У вас нет доступа к этой функции.');
-  }
+bot.action('go_calc', async (ctx) => {
+  await ctx.deleteMessage().catch(() => {});
+  ctx.scene.enter('calculatorScene');
 });
 
-bot.action('accessories_manage', async (ctx) => {
-  await ctx.answerCbQuery();
-  if (ctx.session.mainMessage) {
-    try {
-      const editedMsg = await ctx.telegram.editMessageText(
-        ctx.chat.id,
-        ctx.session.mainMessage.message_id,
-        undefined,
-        '🔩 Управление фурнитурой:',
-        { reply_markup: { inline_keyboard: [[{ text: '🔙 В меню', callback_data: 'exit_to_menu' }]] } }
-      );
-      ctx.scene.enter('accessoriesManager', { mainMessage: editedMsg });
-    } catch (e) {
-      logger.warn('Не удалось отредактировать сообщение главного меню для фурнитуры, отправляю новое:', e);
-      const newMsg = await ctx.reply('🔩 Управление фурнитурой:', { reply_markup: { inline_keyboard: [[{ text: '🔙 В меню', callback_data: 'exit_to_menu' }]] } });
-      ctx.scene.enter('accessoriesManager', { mainMessage: newMsg });
-    }
-  } else {
-    const newMsg = await ctx.reply('🔩 Управление фурнитурой:', { reply_markup: { inline_keyboard: [[{ text: '🔙 В меню', callback_data: 'exit_to_menu' }]] } });
-    logger.info('index.js: Передача newMsg в accessoriesManager (mainMessage не найдено):', newMsg);
-    ctx.scene.enter('accessoriesManager', { mainMessage: newMsg });
-  }
+bot.action('my_catalogs', async (ctx) => {
+  await ctx.deleteMessage().catch(() => {});
+  ctx.scene.enter('materialsScene');
 });
 
-bot.action('menu_profile', (ctx) => ctx.answerCbQuery('👤 Профиль в разработке'));
+bot.action('support', async (ctx) => {
+  await ctx.deleteMessage().catch(() => {});
+  ctx.scene.enter('supportScene');
+});
+
+bot.action('profile', async (ctx) => {
+  await ctx.deleteMessage().catch(() => {});
+  ctx.scene.enter('profileScene');
+});
+
+bot.action('admin_panel', async (ctx) => {
+  await ctx.deleteMessage().catch(() => {});
+  ctx.scene.enter('adminScene');
+});
 
 bot.action('request_access', async (ctx) => {
   await ctx.answerCbQuery();
@@ -227,24 +195,8 @@ bot.action('request_access', async (ctx) => {
       logger.warn('Не удалось удалить сообщение главного меню при запросе доступа:', e);
     }
   }
-  ctx.scene.enter('requestAccess', { ADMIN_ID: ADMIN_ID });
+  ctx.scene.enter('requestAccessScene', { ADMIN_ID: ADMIN_ID });
 });
-
-bot.action('admin_panel', async (ctx) => {
-  await ctx.answerCbQuery();
-  // Очистка предыдущего сообщения главного меню
-  if (ctx.session.mainMessage && ctx.session.mainMessage.message_id) {
-    try {
-      await ctx.telegram.deleteMessage(ctx.chat.id, ctx.session.mainMessage.message_id);
-      ctx.session.mainMessage = undefined;
-    } catch (e) {
-      logger.warn('Не удалось удалить главное сообщение при входе в админ-панель:', e);
-    }
-  }
-  ctx.scene.enter('adminPanel');
-});
-
-bot.action('profile', (ctx) => ctx.scene.enter('profile'));
 
 // Обработчики для кнопок одобрения/отклонения администратором (перенесены из requestAccessScene)
 bot.action(/^approve_(fabric|customer|supplier)_(\d+)$/, async (ctx) => {
@@ -316,9 +268,10 @@ bot.action(/^deny_(\d+)$/, async (ctx) => {
 
     if (success) {
       await ctx.editMessageText(
-        `❌ Заявка пользователя ${userIdToDeny} отклонена.`
+        `✅ Заявка пользователя ${userIdToDeny} отклонена.`,
+        { parse_mode: 'Markdown' }
       );
-      await ctx.telegram.sendMessage(userIdToDeny, '😔 Ваша заявка на доступ была отклонена.');
+      await ctx.telegram.sendMessage(userIdToDeny, `🎉 Ваша заявка отклонена. Пожалуйста, запросите доступ, чтобы использовать все функции бота.`);
     } else {
       await ctx.reply(`❌ Произошла ошибка при отклонении заявки пользователя ${userIdToDeny}.`);
     }

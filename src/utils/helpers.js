@@ -186,28 +186,35 @@ const helpers = {
   async safeEdit(ctx, text, extra) {
     const messageToEdit = ctx.scene?.state?.mainMessage || ctx.session?.mainMessage;
 
-    try {
-      if (messageToEdit && typeof messageToEdit === 'object' && 'message_id' in messageToEdit) {
-        const editedMsg = await ctx.telegram.editMessageText(
-          ctx.chat.id,
-          messageToEdit.message_id,
-          undefined,
-          text,
-          extra
-        );
-        const newMsg = typeof editedMsg === 'object' ? editedMsg : { ...messageToEdit };
-        if (ctx.session) ctx.session.mainMessage = newMsg;
-        if (ctx.scene) ctx.scene.state.mainMessage = newMsg;
-        return newMsg;
+    if (messageToEdit && typeof messageToEdit === 'object' && 'message_id' in messageToEdit) {
+      try {
+        // Если сообщение содержит медиа, его нельзя отредактировать в текстовое.
+        // Поэтому мы его удаляем и будем отправлять новое.
+        if (messageToEdit.photo || messageToEdit.document || messageToEdit.video) {
+          await ctx.deleteMessage(messageToEdit.message_id);
+        } else {
+          // Это текстовое сообщение, пробуем его отредактировать.
+          const editedMsg = await ctx.telegram.editMessageText(
+            ctx.chat.id,
+            messageToEdit.message_id,
+            undefined,
+            text,
+            extra
+          );
+          const newMsg = typeof editedMsg === 'object' ? editedMsg : { ...messageToEdit };
+          if (ctx.session) ctx.session.mainMessage = newMsg;
+          if (ctx.scene) ctx.scene.state.mainMessage = newMsg;
+          return newMsg;
+        }
+      } catch (e) {
+        if (e.description && e.description.includes('message is not modified')) {
+          return messageToEdit;
+        }
+        logger.error('Ошибка при редактировании/удалении старого сообщения, отправляю новое:', e.message);
       }
-    } catch (e) {
-      if (e.description.includes('message is not modified')) {
-        return messageToEdit;
-      }
-      logger.error('Не удалось отредактировать сообщение, отправляю новое:', e.message);
     }
 
-    logger.warn('Отправляю новое сообщение, так как старое не найдено или не может быть отредактировано.');
+    // Отправляем новое сообщение, если старое не найдено, не может быть отредактировано или было удалено.
     const newMsg = await ctx.reply(text, extra);
     if (ctx.session) ctx.session.mainMessage = newMsg;
     if (ctx.scene) ctx.scene.state.mainMessage = newMsg;
@@ -301,14 +308,11 @@ const helpers = {
   resetAccessoriesToDefault: async (userId) => {
     try {
       await query('DELETE FROM accessories WHERE user_id = $1', [userId]);
-
-      const globalAccessoriesRes = await query('SELECT name, price FROM accessories WHERE user_id IS NULL');
-      const defaultAccessories = globalAccessoriesRes.rows;
-
+      const defaultAccessories = require('../../data/default_accessories.json');
       for (const acc of defaultAccessories) {
-        await query('INSERT INTO accessories(name, price, user_id) VALUES($1, $2, $3) ON CONFLICT (name, user_id) DO NOTHING', [acc.name, acc.price, userId]);
+        await query('INSERT INTO accessories(name, price, user_id) VALUES($1, $2, $3)', [acc.name, acc.price, userId]);
       }
-      logger.info(`Accessories for user ${userId} reset to default.`);
+      logger.info(`Accessories for user ${userId} have been reset to default.`);
       return true;
     } catch (error) {
       logger.error(`Failed to reset accessories for user ${userId}:`, error);
@@ -317,4 +321,10 @@ const helpers = {
   },
 };
 
-module.exports = helpers;
+// Меняем экспорт, чтобы safeEdit можно было импортировать отдельно
+const { safeEdit, ...rest } = helpers;
+
+module.exports = {
+  ...rest,
+  safeEdit
+};

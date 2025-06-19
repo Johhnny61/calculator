@@ -4,10 +4,10 @@ const { loadAccessoriesData, addAccessory, updateAccessory, deleteAccessory, res
 const logger = require('../utils/logger');
 const { findUser } = require('../utils/userManagement');
 
-const scene = new Scenes.BaseScene('accessoriesScene');
+const accessoriesScene = new Scenes.BaseScene('accessoriesScene');
 
 // Главное меню фурнитуры
-scene.enter(async (ctx) => {
+accessoriesScene.enter(async (ctx) => {
   const userId = ctx.from.id;
   const user = await findUser(userId);
   const catalogType = ctx.scene.state.catalogType || 'my'; // по умолчанию - личный
@@ -45,12 +45,12 @@ const accessoriesKeyboard = (accessories, catalogType, isAdmin) => {
   return Markup.inlineKeyboard(rows);
 };
 
-scene.action('back_to_materials_menu', (ctx) => {
+accessoriesScene.action('back_to_materials_menu', (ctx) => {
   ctx.scene.enter('materialsScene');
 });
 
 // Добавление фурнитуры
-scene.action('add_accessory', async (ctx) => {
+accessoriesScene.action('add_accessory', async (ctx) => {
   await ctx.answerCbQuery();
   await safeEdit(
     ctx,
@@ -61,7 +61,7 @@ scene.action('add_accessory', async (ctx) => {
 });
 
 // Редактирование фурнитуры
-scene.action(/^edit_accessory_(\d+)$/, async (ctx) => {
+accessoriesScene.action(/^edit_accessory_(\d+)$/, async (ctx) => {
   const accessoryId = parseInt(ctx.match[1]);
   const userId = ctx.from.id;
   const catalogType = ctx.scene.state.catalogType;
@@ -98,7 +98,7 @@ const editAccessoryKeyboard = (accessory, catalogType, isAdmin) => {
 };
 
 // Обработчики изменений
-scene.action(/^change_(name|price)_(\d+)$/, async (ctx) => {
+accessoriesScene.action(/^change_(name|price)_(\d+)$/, async (ctx) => {
   const field = ctx.match[1];
   const accessoryId = parseInt(ctx.match[2]);
   
@@ -112,7 +112,7 @@ scene.action(/^change_(name|price)_(\d+)$/, async (ctx) => {
   ctx.scene.state.editing = { accessoryId, field };
 });
 
-scene.action(/^delete_accessory_(\d+)$/, async (ctx) => {
+accessoriesScene.action(/^delete_accessory_(\d+)$/, async (ctx) => {
   const accessoryId = parseInt(ctx.match[1]);
   const userId = ctx.from.id; // Получаем ID пользователя
   const success = await deleteAccessory(accessoryId, userId); // Используем новую функцию deleteAccessory
@@ -131,7 +131,7 @@ scene.action(/^delete_accessory_(\d+)$/, async (ctx) => {
 });
 
 // Обработка текстового ввода
-scene.on('text', async (ctx) => {
+accessoriesScene.on('text', async (ctx) => {
   const userId = ctx.from.id;
   const user = await findUser(userId);
   const catalogType = ctx.scene.state.catalogType;
@@ -221,7 +221,7 @@ scene.on('text', async (ctx) => {
 });
 
 // Новая кнопка: Сброс цен на фурнитуру
-scene.action('reset_accessories', async (ctx) => {
+accessoriesScene.action('reset_accessories', async (ctx) => {
   const userId = ctx.from.id; // Получаем ID пользователя
   await ctx.answerCbQuery('Сброс цен на фурнитуру...');
   const success = await resetAccessoriesToDefault(userId); // Вызываем новую функцию сброса
@@ -241,7 +241,7 @@ scene.action('reset_accessories', async (ctx) => {
 });
 
 // Обработчик для универсальной кнопки "Назад"
-scene.action('back_action', async (ctx) => {
+accessoriesScene.action('back_action', async (ctx) => {
   await ctx.answerCbQuery();
   const userId = ctx.from.id;
   if (ctx.scene.state.waitingForAccessory || ctx.scene.state.editing) {
@@ -264,7 +264,7 @@ scene.action('back_action', async (ctx) => {
 });
 
 // Навигация (exit_to_menu переименовано в to_menu для унификации)
-scene.action('to_menu', async (ctx) => {
+accessoriesScene.action('to_menu', async (ctx) => {
   await ctx.answerCbQuery();
   ctx.scene.leave();
   const userId = ctx.from.id;
@@ -275,7 +275,7 @@ scene.action('to_menu', async (ctx) => {
 });
 
 // Обработчик для кнопки "Назад" из меню редактирования фурнитуры
-scene.action('back_to_accessories', async (ctx) => {
+accessoriesScene.action('back_to_accessories', async (ctx) => {
   await ctx.answerCbQuery();
   const userId = ctx.from.id;
   await safeEdit(
@@ -296,6 +296,6 @@ async function showAccessoryList(ctx) {
   await safeEdit(ctx, title, accessoriesKeyboard(accessories, catalogType, user.isAdmin));
 }
 
-scene.enter(showAccessoryList);
+accessoriesScene.enter(showAccessoryList);
 
-module.exports = scene;
+module.exports = { accessoriesScene };

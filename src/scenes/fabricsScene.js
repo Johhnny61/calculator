@@ -4,7 +4,7 @@ const { loadFabricsData, addFabric, updateFabric, deleteFabric, resetFabricsToDe
 const logger = require('../utils/logger');
 const { findUser } = require('../utils/userManagement');
 
-const scene = new Scenes.BaseScene('fabricsScene');
+const fabricsScene = new Scenes.BaseScene('fabricsScene');
 
 async function showFabricList(ctx, successMessage = null) {
   try {
@@ -26,13 +26,13 @@ async function showFabricList(ctx, successMessage = null) {
   }
 }
 
-scene.enter(async (ctx) => {
+fabricsScene.enter(async (ctx) => {
   const catalogType = ctx.scene.state.catalogType || 'my';
   ctx.scene.state.catalogType = catalogType;
   await showFabricList(ctx);
 });
 
-scene.action('back_to_fabrics_list', async (ctx) => {
+fabricsScene.action('back_to_fabrics_list', async (ctx) => {
   await ctx.answerCbQuery();
   ctx.scene.state.editing = null;
   ctx.scene.state.waitingForFabric = false;
@@ -61,11 +61,11 @@ const fabricsKeyboard = (fabrics, catalogType, isAdmin) => {
   return Markup.inlineKeyboard(rows);
 };
 
-scene.action('back_to_materials_menu', (ctx) => {
+fabricsScene.action('back_to_materials_menu', (ctx) => {
   ctx.scene.enter('materialsScene');
 });
 
-scene.action('add_fabric', async (ctx) => {
+fabricsScene.action('add_fabric', async (ctx) => {
   await ctx.answerCbQuery();
   const catalogType = ctx.scene.state.catalogType;
   const title = catalogType === 'my' ? `для вашего каталога` : `для общего каталога`;
@@ -73,7 +73,7 @@ scene.action('add_fabric', async (ctx) => {
   ctx.scene.state.waitingForFabric = true;
 });
 
-scene.action(/^edit_fabric_(\d+)$/, async (ctx) => {
+fabricsScene.action(/^edit_fabric_(\d+)$/, async (ctx) => {
   const fabricId = parseInt(ctx.match[1]);
   const userId = ctx.from.id;
   const catalogType = ctx.scene.state.catalogType;
@@ -108,7 +108,7 @@ const editFabricKeyboard = (fabric, catalogType, isAdmin) => {
   return Markup.inlineKeyboard(rows);
 };
 
-scene.action(/^change_(name|price)_(\d+)$/, async (ctx) => {
+fabricsScene.action(/^change_(name|price)_(\d+)$/, async (ctx) => {
   const field = ctx.match[1];
   const fabricId = parseInt(ctx.match[2]);
   
@@ -122,7 +122,7 @@ scene.action(/^change_(name|price)_(\d+)$/, async (ctx) => {
   ctx.scene.state.editing = { fabricId, field };
 });
 
-scene.action(/^delete_fabric_(\d+)$/, async (ctx) => {
+fabricsScene.action(/^delete_fabric_(\d+)$/, async (ctx) => {
   const fabricId = parseInt(ctx.match[1]);
   const userId = ctx.from.id;
   const catalogType = ctx.scene.state.catalogType;
@@ -138,7 +138,7 @@ scene.action(/^delete_fabric_(\d+)$/, async (ctx) => {
   }
 });
 
-scene.on('text', async (ctx) => {
+fabricsScene.on('text', async (ctx) => {
   try {
     await ctx.deleteMessage();
   } catch(e) { /* ignore */ }
@@ -204,7 +204,7 @@ scene.on('text', async (ctx) => {
   }
 });
 
-scene.action('reset_fabrics', async (ctx) => {
+fabricsScene.action('reset_fabrics', async (ctx) => {
   const userId = ctx.from.id;
   await ctx.answerCbQuery('Сброс цен на ткани...');
   const success = await resetFabricsToDefault(userId);
@@ -218,11 +218,11 @@ scene.action('reset_fabrics', async (ctx) => {
   await showFabricList(ctx);
 });
 
-scene.on('message', async (ctx) => {
+fabricsScene.on('message', async (ctx) => {
     try {
         await ctx.deleteMessage();
     } catch(e) {/*ignore*/}
     await showFabricList(ctx, 'Пожалуйста, используйте кнопки.');
 });
 
-module.exports = scene;
+module.exports = { fabricsScene };

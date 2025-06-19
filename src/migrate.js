@@ -77,6 +77,7 @@ const setupDatabase = async () => {
           telegram_username VARCHAR(255),
           name VARCHAR(255), -- Имя, взятое из запроса доступа
           phone_number VARCHAR(50),
+          photo_file_id VARCHAR(255), -- ID файла фотографии профиля
           source VARCHAR(255), -- Откуда узнал о боте
           added_by_admin_id BIGINT REFERENCES users(id) ON DELETE SET NULL, -- ID администратора, который добавил
           is_admin BOOLEAN DEFAULT FALSE,
