@@ -67,7 +67,7 @@ adminScene.action('view_users', async (ctx) => {
     userListText += 'Нет зарегистрированных пользователей.';
   } else {
     users.forEach(user => {
-      userListText += `\n*ID:* \`${user.id}\`\n*Имя:* ${user.name || user.telegram_username || 'N/A'}\n*Телефон:* ${user.phoneNumber || 'N/A'}\n*Роль/Источник:* ${user.source || 'N/A'}\n*Статус:* ${user.isApproved ? 'Одобрен' : 'Ожидает'}\n*Админ:* ${user.isAdmin ? 'Да' : 'Нет'}\n*Добавлен админом:* ${user.addedBy || 'N/A'}\n`;
+      userListText += `\n*ID:* \`${user.id}\`\n*Имя:* ${user.name || user.telegram_username || 'N/A'}\n*Телефон:* ${user.phoneNumber || 'N/A'}\n*Роль:* ${user.source || 'N/A'}\n*Статус:* ${user.isApproved ? 'Одобрен' : 'Ожидает'}\n*Админ:* ${user.isAdmin ? 'Да' : 'Нет'}\n*Добавлен админом:* ${user.addedBy || 'N/A'}\n`;
     });
   }
   
@@ -438,7 +438,7 @@ adminScene.action('back_action', async (ctx) => {
       userListText += 'Нет зарегистрированных пользователей.';
     } else {
       users.forEach(user => {
-        userListText += `\n*ID:* \`${user.id}\`\n*Имя:* ${user.name || user.telegram_username || 'N/A'}\n*Телефон:* ${user.phoneNumber || 'N/A'}\n*Роль/Источник:* ${user.source || 'N/A'}\n*Статус:* ${user.isApproved ? 'Одобрен' : 'Ожидает'}\n*Админ:* ${user.isAdmin ? 'Да' : 'Нет'}\n*Добавлен админом:* ${user.addedBy || 'N/A'}\n`;
+        userListText += `\n*ID:* \`${user.id}\`\n*Имя:* ${user.name || user.telegram_username || 'N/A'}\n*Телефон:* ${user.phoneNumber || 'N/A'}\n*Роль:* ${user.source || 'N/A'}\n*Статус:* ${user.isApproved ? 'Одобрен' : 'Ожидает'}\n*Админ:* ${user.isAdmin ? 'Да' : 'Нет'}\n*Добавлен админом:* ${user.addedBy || 'N/A'}\n`;
       });
     }
     await safeEdit(
