@@ -11,7 +11,7 @@ async function loadUsers() {
       name: row.name,
       phoneNumber: row.phone_number,
       source: row.source,
-      addedBy: row.added_by_admin_id, // Убедитесь, что это поле соответствует полю в вашей таблице users (snake_case vs camelCase)
+      addedBy: row.added_by_admin_id,
       isAdmin: row.is_admin,
       isApproved: row.is_approved
     }));
@@ -97,14 +97,13 @@ async function deleteUser(userId) {
 
 async function findAllUsers() {
   try {
-    const res = await query('SELECT id, telegram_username, name, phone_number, source, role, added_by_admin_id, is_admin, is_approved FROM users ORDER BY created_at DESC');
+    const res = await query('SELECT id, telegram_username, name, phone_number, source, added_by_admin_id, is_admin, is_approved FROM users ORDER BY created_at DESC');
     return res.rows.map(row => ({
       id: row.id,
       telegram_username: row.telegram_username,
       name: row.name,
       phoneNumber: row.phone_number,
       source: row.source,
-      role: row.role,
       addedBy: row.added_by_admin_id,
       isAdmin: row.is_admin,
       isApproved: row.is_approved
@@ -120,17 +119,18 @@ async function findAllApprovedUsers() {
   return res.rows.map(row => row.id);
 }
 
-async function updateUserApproval(userId, isApproved, role, addedBy, isAdmin = false) {
+async function updateUserApproval(userId, isApproved, source, addedBy, isAdmin = false) {
   try {
     await query(`
       UPDATE users
       SET is_approved = $1,
           source = $2,
           added_by_admin_id = $3,
+          is_admin = $5,
           updated_at = CURRENT_TIMESTAMP
       WHERE id = $4
-    `, [isApproved, role, addedBy, userId]);
-    logger.info(`User ${userId} approval status set to ${isApproved} with type ${role}.`);
+    `, [isApproved, source, addedBy, userId, isAdmin]);
+    logger.info(`User ${userId} approval status set to ${isApproved} with source ${source}.`);
     return true;
   } catch (error) {
     logger.error(`Error updating user ${userId} approval status:`, error);
@@ -143,8 +143,8 @@ async function denyUserRequest(userId) {
     await query(`
       UPDATE users
       SET is_approved = FALSE,
-          source = NULL, -- Очищаем источник при отклонении
-          added_by_admin_id = NULL, -- Очищаем админа, который добавил
+          source = NULL,
+          added_by_admin_id = NULL,
           updated_at = CURRENT_TIMESTAMP
       WHERE id = $1
     `, [userId]);
