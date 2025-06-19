@@ -35,9 +35,22 @@ const helpers = {
     }
   },
 
-  loadFabricsData: async (userId) => {
+  loadFabricsData: async (userId, catalogType = 'all') => {
     try {
-      const res = await query('SELECT id, name, price FROM fabrics WHERE user_id = $1 OR user_id IS NULL', [userId]);
+      let queryText = 'SELECT id, name, price FROM fabrics';
+      const queryParams = [];
+
+      if (catalogType === 'my') {
+        queryText += ' WHERE user_id = $1';
+        queryParams.push(userId);
+      } else if (catalogType === 'global') {
+        queryText += ' WHERE user_id IS NULL';
+      } else { // 'all'
+        queryText += ' WHERE user_id = $1 OR user_id IS NULL';
+        queryParams.push(userId);
+      }
+
+      const res = await query(queryText, queryParams);
       return res.rows.map(row => ({
         id: row.id,
         name: String(row.name),
@@ -75,7 +88,10 @@ const helpers = {
       return categoriesRes.rows.map(catRow => {
         const subcategories = subcategoriesRes.rows
           .filter(subcatRow => subcatRow.category_id === catRow.id && String(subcatRow.name || '').trim() !== '')
-          .map(subcatRow => String(subcatRow.name));
+          .map(subcatRow => ({
+            id: subcatRow.id,
+            name: String(subcatRow.name)
+          }));
         return {
           id: catRow.id,
           name: String(catRow.name),
@@ -88,9 +104,22 @@ const helpers = {
     }
   },
 
-  loadAccessoriesData: async (userId) => {
+  loadAccessoriesData: async (userId, catalogType = 'all') => {
     try {
-      const res = await query('SELECT id, name, price FROM accessories WHERE user_id = $1 OR user_id IS NULL', [userId]);
+      let queryText = 'SELECT id, name, price FROM accessories';
+      const queryParams = [];
+
+      if (catalogType === 'my') {
+        queryText += ' WHERE user_id = $1';
+        queryParams.push(userId);
+      } else if (catalogType === 'global') {
+        queryText += ' WHERE user_id IS NULL';
+      } else { // 'all'
+        queryText += ' WHERE user_id = $1 OR user_id IS NULL';
+        queryParams.push(userId);
+      }
+      
+      const res = await query(queryText, queryParams);
       return res.rows.map(row => ({
         id: row.id,
         name: String(row.name),
@@ -155,27 +184,34 @@ const helpers = {
   },
 
   async safeEdit(ctx, text, extra) {
-    const messageToEdit = ctx.scene.state.mainMessage;
+    const messageToEdit = ctx.scene?.state?.mainMessage || ctx.session?.mainMessage;
 
-    if (messageToEdit && typeof messageToEdit === 'object' && 'message_id' in messageToEdit) {
-      try {
-        await ctx.telegram.editMessageText(
+    try {
+      if (messageToEdit && typeof messageToEdit === 'object' && 'message_id' in messageToEdit) {
+        const editedMsg = await ctx.telegram.editMessageText(
           ctx.chat.id,
           messageToEdit.message_id,
           undefined,
           text,
           extra
         );
-      } catch (e) {
-        logger.error('Не удалось отредактировать существующее сообщение, отправляю новое:', e);
-        const newMsg = await ctx.reply(text, extra);
-        ctx.scene.state.mainMessage = newMsg;
+        const newMsg = typeof editedMsg === 'object' ? editedMsg : { ...messageToEdit };
+        if (ctx.session) ctx.session.mainMessage = newMsg;
+        if (ctx.scene) ctx.scene.state.mainMessage = newMsg;
+        return newMsg;
       }
-    } else {
-      logger.warn('Не найдено действительное mainMessage, отправляю новое сообщение.');
-      const newMsg = await ctx.reply(text, extra);
-      ctx.scene.state.mainMessage = newMsg;
+    } catch (e) {
+      if (e.description.includes('message is not modified')) {
+        return messageToEdit;
+      }
+      logger.error('Не удалось отредактировать сообщение, отправляю новое:', e.message);
     }
+
+    logger.warn('Отправляю новое сообщение, так как старое не найдено или не может быть отредактировано.');
+    const newMsg = await ctx.reply(text, extra);
+    if (ctx.session) ctx.session.mainMessage = newMsg;
+    if (ctx.scene) ctx.scene.state.mainMessage = newMsg;
+    return newMsg;
   },
 
   addFabric: async (name, price, userId) => {

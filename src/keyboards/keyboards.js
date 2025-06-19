@@ -4,15 +4,53 @@ const logger = require('../utils/logger');
 
 const getMainMenuKeyboard = (isAdmin = false) => {
   const buttons = [
-    [Markup.button.callback('📈 Рассчитать стоимость', 'go_calc')], // Изменено с 'calculate' на 'go_calc' для соответствия index.js
-    [Markup.button.callback('📦 Ткани', 'fabrics_manage'), // Теперь доступно всем
-     Markup.button.callback('🔩 Фурнитура', 'accessories_manage')], // Теперь доступно всем
+    [Markup.button.callback('📈 Рассчитать стоимость', 'go_calc')],
+    [Markup.button.callback('👤 Мой профиль', 'profile')],
   ];
   if (isAdmin) {
     buttons.push([Markup.button.callback('🛠️ Админ панель', 'admin_panel')]);
   }
   return Markup.inlineKeyboard(buttons);
 };
+
+const getProfileKeyboard = () => {
+  return Markup.inlineKeyboard([
+    [Markup.button.callback('⭐️ Подписка', 'subscription')],
+    [Markup.button.callback('📦 Ткани и Фурнитура', 'materials_management')],
+    [Markup.button.callback('🆘 Поддержка', 'support')],
+    [Markup.button.callback('🏠 Главное меню', 'to_menu')]
+  ]);
+};
+
+const getMaterialsKeyboard = () => {
+  return Markup.inlineKeyboard([
+    [
+      Markup.button.callback('Мои ткани', 'manage_my_fabrics'),
+      Markup.button.callback('Общие ткани', 'manage_global_fabrics')
+    ],
+    [
+      Markup.button.callback('Моя фурнитура', 'manage_my_accessories'),
+      Markup.button.callback('Общая фурнитура', 'manage_global_accessories')
+    ],
+    [Markup.button.callback('⬅️ Назад в профиль', 'back_to_profile')]
+  ]);
+};
+
+const getCalculatorCatalogChoiceKeyboard = (materialType) => {
+  return Markup.inlineKeyboard([
+    [
+      Markup.button.callback('Мой каталог', `calc_catalog_my_${materialType}`),
+      Markup.button.callback('Общий каталог', `calc_catalog_global_${materialType}`),
+    ],
+    [Markup.button.callback('⬅️ Назад', `back_to_subcat`)] // Возврат к выбору подкатегории
+  ]);
+}
+
+function getBackKeyboard() {
+  return Markup.inlineKeyboard([
+    [Markup.button.callback('⬅️ Назад', 'back_action')]
+  ]);
+}
 
 // Функция для категорий
 async function categories() {
@@ -47,8 +85,8 @@ async function subcategories(categoryName) {
     if (!category || !category.subcategories) return Markup.inlineKeyboard([]);
 
     const subcategoryButtons = category.subcategories
-      .filter(sub => sub && sub.trim() !== '') // Добавляем проверку на пустые/некорректные имена подкатегорий
-      .map(sub => Markup.button.callback(sub, `sub_${sub}`));
+      .filter(sub => sub && sub.name && sub.name.trim() !== '') // Добавляем проверку на пустые/некорректные имена подкатегорий
+      .map(sub => Markup.button.callback(sub.name, `sub_${sub.id}`));
 
     // Изменяем структуру для корректного формирования рядов без 'columns'
     const rows = [];
@@ -67,14 +105,14 @@ async function subcategories(categoryName) {
 }
 
 // Функция для тканей
-async function fabrics(selectedFabricNames = []) {
+async function fabrics(selectedFabricNames = [], userId, catalogType = 'all') {
   try {
-    const allFabrics = await helpers.loadFabricsData(); // Использование асинхронной функции
+    const allFabrics = await helpers.loadFabricsData(userId, catalogType);
     const fabricButtons = allFabrics
       .filter(fab => fab.name && fab.name.trim() !== '') // Добавляем проверку на пустые/некорректные имена тканей
       .map(fab => {
         const isSelected = selectedFabricNames.includes(fab.name);
-        return Markup.button.callback(`${isSelected ? '✅ ' : ''}${fab.name} (${fab.price} сом/м)`, `toggle_fab_${fab.name}`);
+        return Markup.button.callback(`${isSelected ? '✅ ' : ''}${fab.name} (${fab.price} $/м)`, `toggle_fab_${fab.name}`);
       });
 
     // Изменяем структуру для корректного формирования рядов без 'columns'
@@ -96,9 +134,9 @@ async function fabrics(selectedFabricNames = []) {
 }
 
 // Функция для фурнитуры
-async function accessories(selectedAccessoryNames = []) {
+async function accessories(selectedAccessoryNames = [], userId, catalogType = 'all') {
   try {
-    const allAccessories = await helpers.loadAccessoriesData(); // Использование асинхронной функции
+    const allAccessories = await helpers.loadAccessoriesData(userId, catalogType);
     const accessoryButtons = allAccessories
       .filter(acc => acc.name && acc.name.trim() !== '') // Добавляем проверку на пустые/некорректные имена фурнитуры
       .map(acc => {
@@ -129,7 +167,11 @@ module.exports = {
   subcategories,
   fabrics,
   accessories,
-  backAndMainMenuKeyboard
+  backAndMainMenuKeyboard,
+  getProfileKeyboard,
+  getMaterialsKeyboard,
+  getCalculatorCatalogChoiceKeyboard,
+  getBackKeyboard
 };
 
 // Новая функция для клавиатуры "Назад" и "Главное меню"

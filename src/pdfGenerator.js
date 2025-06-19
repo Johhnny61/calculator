@@ -37,7 +37,7 @@ function generatePdf(products, outputPath) {
 
         doc.fontSize(12).text(`Изделие: ${product.name}`);
         doc.text(`Категория: ${product.category} > ${product.subcategory}`);
-        doc.text(`Ткань: ${product.fabric.name} (${product.fabric.price} сом/м)`);
+        doc.text(`Ткань: ${product.fabric.name} (${product.fabric.price} $/м)`);
         doc.text(`Расход ткани: ${product.fabricAmount} м`);
         doc.text(`Стоимость ткани: ${product.fabric.price * product.fabricAmount} сом`);
         

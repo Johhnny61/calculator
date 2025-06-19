@@ -3,30 +3,43 @@ const keyboards = require('../keyboards/keyboards');
 const { loadFabricsData, addFabric, updateFabric, deleteFabric, resetFabricsToDefault, safeEdit } = require('../utils/helpers');
 const logger = require('../utils/logger');
 const { findUser } = require('../utils/userManagement');
-const ADMIN_ID = parseInt(process.env.ADMIN_ID);
 
-const scene = new Scenes.BaseScene('fabricsManager');
+const scene = new Scenes.BaseScene('fabricsScene');
 
-// Главное меню тканей
-scene.enter(async (ctx) => {
-  const userId = ctx.from.id;
-  const fabrics = await loadFabricsData(userId);
+async function showFabricList(ctx, successMessage = null) {
+  try {
+    const userId = ctx.from.id;
+    const user = await findUser(userId);
+    const catalogType = ctx.scene.state.catalogType || 'my';
+    const fabrics = await loadFabricsData(userId, catalogType);
+    let title = catalogType === 'my' ? '📦 Мои ткани' : '🌐 Общие ткани';
 
-  // Удаляем предыдущее сообщение, если оно есть, чтобы гарантировать чистое состояние
-  if (ctx.scene.state.mainMessage && ctx.scene.state.mainMessage.message_id) {
-    try {
-      await ctx.telegram.deleteMessage(ctx.chat.id, ctx.scene.state.mainMessage.message_id);
-    } catch (e) {
-      logger.warn('Не удалось удалить предыдущее mainMessage при входе в fabricsScene:', e);
+    if (successMessage) {
+      title = `${successMessage}\n\n${title}`;
     }
+    
+    await safeEdit(ctx, title, fabricsKeyboard(fabrics, catalogType, user.isAdmin));
+  } catch (error) {
+    logger.error('Ошибка в showFabricList:', error);
+    await ctx.reply('Произошла ошибка. Попробуйте снова.');
+    await ctx.scene.leave();
   }
+}
 
-  // Всегда отправляем новое сообщение и сохраняем его как mainMessage для этой сцены
-  const newMsg = await ctx.reply('📦 Управление тканями:', fabricsKeyboard(fabrics));
-  ctx.scene.state.mainMessage = newMsg;
+scene.enter(async (ctx) => {
+  const catalogType = ctx.scene.state.catalogType || 'my';
+  ctx.scene.state.catalogType = catalogType;
+  await showFabricList(ctx);
 });
 
-const fabricsKeyboard = (fabrics) => {
+scene.action('back_to_fabrics_list', async (ctx) => {
+  await ctx.answerCbQuery();
+  ctx.scene.state.editing = null;
+  ctx.scene.state.waitingForFabric = false;
+  await showFabricList(ctx);
+});
+
+const fabricsKeyboard = (fabrics, catalogType, isAdmin) => {
   const buttons = fabrics.map(f => Markup.button.callback(`${f.name} - ${f.price} $`, `edit_fabric_${f.id}`));
 
   const rows = [];
@@ -34,63 +47,67 @@ const fabricsKeyboard = (fabrics) => {
     rows.push(buttons.slice(i, i + 2));
   }
 
-  rows.push([
-    Markup.button.callback('➕ Добавить ткань', 'add_fabric'),
-    Markup.button.callback('🔄 Сбросить цены', 'reset_fabrics'),
-  ]);
-  rows.push([
-    Markup.button.callback('🔙 В меню', 'to_menu')
-  ]);
+  if (catalogType === 'my' || isAdmin) {
+    const managementButtons = [];
+    managementButtons.push(Markup.button.callback('➕ Добавить', 'add_fabric'));
+    if (catalogType === 'my') {
+      managementButtons.push(Markup.button.callback('🔄 Сбросить', 'reset_fabrics'));
+    }
+    rows.push(managementButtons);
+  }
+
+  rows.push([Markup.button.callback('🔙 Назад', 'back_to_materials_menu')]);
   
   return Markup.inlineKeyboard(rows);
 };
 
-// Добавление ткани
+scene.action('back_to_materials_menu', (ctx) => {
+  ctx.scene.enter('materialsScene');
+});
+
 scene.action('add_fabric', async (ctx) => {
   await ctx.answerCbQuery();
-  await safeEdit(
-    ctx,
-    '✏️ Введите название и цену ткани в формате: "Название 100"',
-    keyboards.backAndMainMenuKeyboard()
-  );
+  const catalogType = ctx.scene.state.catalogType;
+  const title = catalogType === 'my' ? `для вашего каталога` : `для общего каталога`;
+  await safeEdit(ctx, `✏️ Введите название и цену в формате: "Название 100" ${title}`, { reply_markup: { inline_keyboard: [[Markup.button.callback('🔙 Отмена', 'back_to_fabrics_list')]] } });
   ctx.scene.state.waitingForFabric = true;
 });
 
-// Редактирование ткани
 scene.action(/^edit_fabric_(\d+)$/, async (ctx) => {
   const fabricId = parseInt(ctx.match[1]);
   const userId = ctx.from.id;
-  const fabrics = await loadFabricsData(userId);
+  const catalogType = ctx.scene.state.catalogType;
+  const fabrics = await loadFabricsData(userId, catalogType);
   const fabric = fabrics.find(f => f.id === fabricId);
   
   if (fabric) {
+    const user = await findUser(userId);
     await ctx.answerCbQuery();
     await safeEdit(
       ctx,
       `✏️ Редактирование: ${fabric.name} - ${fabric.price} $`,
-      editFabricKeyboard(fabric)
+      editFabricKeyboard(fabric, catalogType, user.isAdmin)
     );
   } else {
     logger.warn(`Ткань с ID ${fabricId} не найдена для редактирования.`);
-    await ctx.answerCbQuery('Ткань не найдена. Попробуйте снова.');
-    await safeEdit(ctx, 'Ткань не найдена. Попробуйте снова.', fabricsKeyboard(await loadFabricsData(userId)));
+    await ctx.answerCbQuery('Ткань не найдена. Попробуйте снова.', true);
+    await showFabricList(ctx);
   }
 });
 
-const editFabricKeyboard = (fabric) => {
-  return Markup.inlineKeyboard([
-    [
+const editFabricKeyboard = (fabric, catalogType, isAdmin) => {
+  const rows = [];
+  if (catalogType === 'my' || isAdmin) {
+    rows.push([
       Markup.button.callback('✏️ Название', `change_name_${fabric.id}`),
       Markup.button.callback('💵 Цена', `change_price_${fabric.id}`)
-    ],
-    [
-      Markup.button.callback('❌ Удалить', `delete_fabric_${fabric.id}`),
-      Markup.button.callback('🔙 Назад', 'back_to_fabrics')
-    ]
-  ]);
+    ]);
+    rows.push([Markup.button.callback('❌ Удалить', `delete_fabric_${fabric.id}`)]);
+  }
+  rows.push([Markup.button.callback('🔙 Назад', 'back_to_fabrics_list')]);
+  return Markup.inlineKeyboard(rows);
 };
 
-// Обработчики изменений
 scene.action(/^change_(name|price)_(\d+)$/, async (ctx) => {
   const field = ctx.match[1];
   const fabricId = parseInt(ctx.match[2]);
@@ -99,7 +116,7 @@ scene.action(/^change_(name|price)_(\d+)$/, async (ctx) => {
   await safeEdit(
     ctx,
     `Введите новое ${field === 'name' ? 'название' : 'цену'} для ткани:`,
-    keyboards.backAndMainMenuKeyboard()
+    { reply_markup: { inline_keyboard: [[Markup.button.callback('🔙 Отмена', 'back_to_fabrics_list')]] } }
   );
   
   ctx.scene.state.editing = { fabricId, field };
@@ -108,180 +125,104 @@ scene.action(/^change_(name|price)_(\d+)$/, async (ctx) => {
 scene.action(/^delete_fabric_(\d+)$/, async (ctx) => {
   const fabricId = parseInt(ctx.match[1]);
   const userId = ctx.from.id;
-  const success = await deleteFabric(fabricId, userId);
+  const catalogType = ctx.scene.state.catalogType;
+  const userIdToDelete = catalogType === 'my' ? userId : null;
+
+  const success = await deleteFabric(fabricId, userIdToDelete);
   
   if (success) {
-    await ctx.answerCbQuery('Ткань удалена!');
+    await ctx.answerCbQuery('✅ Ткань удалена!', true);
+    await showFabricList(ctx);
   } else {
-    await ctx.answerCbQuery('Ошибка при удалении ткани.');
+    await ctx.answerCbQuery('❌ Ошибка при удалении ткани. Убедитесь, что вы удаляете из правильного каталога.', true);
   }
-
-  await safeEdit(
-    ctx,
-    '📦 Управление тканями:',
-    fabricsKeyboard(await loadFabricsData(userId))
-  );
 });
 
-// Обработка текстового ввода
 scene.on('text', async (ctx) => {
-  const userId = ctx.from.id;
-  if (ctx.scene.state.waitingForFabric) {
-    const [name, priceStr] = ctx.message.text.split(' ');
-    const price = parseFloat(priceStr);
+  try {
+    await ctx.deleteMessage();
+  } catch(e) { /* ignore */ }
 
-    if (!name || isNaN(price) || price <= 0) {
-      await ctx.deleteMessage();
-      const newMsg = await safeEdit(ctx, '⚠️ Неверный формат. Введите название и цену (например: "Ткань_А 150.50"). Цена должна быть числом больше нуля.', keyboards.backAndMainMenuKeyboard());
-      ctx.scene.state.lastValidationErrorMessageId = newMsg.message_id;
+  const userId = ctx.from.id;
+  const catalogType = ctx.scene.state.catalogType;
+  
+  if (ctx.scene.state.waitingForFabric) {
+    const [name, priceStr] = ctx.message.text.split(/ (.*)/s);
+    const price = parseFloat(String(priceStr).replace(',', '.'));
+
+    if (!name || !priceStr || isNaN(price) || price <= 0) {
+      await safeEdit(ctx, '⚠️ Неверный формат. Введите так: Название Цена (например: "Бязь 150.50")', { reply_markup: { inline_keyboard: [[Markup.button.callback('🔙 Отмена', 'back_to_fabrics_list')]] } });
       return;
     }
 
-    const newFabric = await addFabric(name, price, userId);
-    await ctx.deleteMessage();
+    const userIdToAssign = catalogType === 'my' ? userId : null;
+    const newFabric = await addFabric(name, price, userIdToAssign);
     
     if (newFabric) {
-      if (ctx.scene.state.lastValidationErrorMessageId) {
-        try {
-          await ctx.telegram.deleteMessage(ctx.chat.id, ctx.scene.state.lastValidationErrorMessageId);
-          ctx.scene.state.lastValidationErrorMessageId = undefined;
-        } catch (e) {
-          logger.warn('Не удалось удалить предыдущее сообщение об ошибке валидации:', e);
-        }
-      }
-      await safeEdit(
-        ctx,
-        '📦 Управление тканями:',
-        fabricsKeyboard(await loadFabricsData(userId))
-      );
       ctx.scene.state.waitingForFabric = false;
+      await showFabricList(ctx, '✅ Ткань добавлена!');
     } else {
-      const newMsg = await safeEdit(ctx, 'Ошибка при добавлении ткани. Попробуйте снова.', keyboards.backAndMainMenuKeyboard());
-      ctx.scene.state.lastValidationErrorMessageId = newMsg.message_id;
+      await safeEdit(ctx, '❌ Ошибка при добавлении. Возможно, ткань с таким названием уже существует в этом каталоге.', { reply_markup: { inline_keyboard: [[Markup.button.callback('🔙 Назад', 'back_to_fabrics_list')]] } });
     }
-
-  }
-  else if (ctx.scene.state.editing) {
+  } else if (ctx.scene.state.editing) {
     const { fabricId, field } = ctx.scene.state.editing;
-    let fabrics = await loadFabricsData(userId);
-    let fabric = fabrics.find(f => f.id === fabricId);
+    let fabric = (await loadFabricsData(userId, catalogType)).find(f => f.id === fabricId);
     
     if (fabric) {
       let success = false;
+      const userIdToUpdate = catalogType === 'my' ? userId : null;
+
       if (field === 'name') {
-        fabric.name = ctx.message.text;
-        success = await updateFabric(fabric.id, fabric.name, fabric.price, userId);
-      } else if (field === 'price') {
-        const newPrice = parseFloat(ctx.message.text);
-        if (isNaN(newPrice) || newPrice <= 0) {
-          await ctx.deleteMessage();
-          const newMsg = await safeEdit(ctx, '⚠️ Цена должна быть числом больше нуля.', keyboards.backAndMainMenuKeyboard());
-          ctx.scene.state.lastValidationErrorMessageId = newMsg.message_id;
+        const newName = ctx.message.text.trim();
+        if (!newName) {
+          await safeEdit(ctx, '⚠️ Название не может быть пустым.', { reply_markup: { inline_keyboard: [[Markup.button.callback('🔙 Отмена', 'back_to_fabrics_list')]] } });
           return;
         }
-        fabric.price = newPrice;
-        success = await updateFabric(fabric.id, fabric.name, fabric.price, userId);
+        success = await updateFabric(fabric.id, newName, fabric.price, userIdToUpdate);
+      } else if (field === 'price') {
+        const newPrice = parseFloat(String(ctx.message.text).replace(',', '.'));
+        if (isNaN(newPrice) || newPrice <= 0) {
+          await safeEdit(ctx, '⚠️ Цена должна быть числом больше нуля.', { reply_markup: { inline_keyboard: [[Markup.button.callback('🔙 Отмена', 'back_to_fabrics_list')]] } });
+          return;
+        }
+        success = await updateFabric(fabric.id, fabric.name, newPrice, userIdToUpdate);
       }
       
-      await ctx.deleteMessage();
-      
       if (success) {
-        if (ctx.scene.state.lastValidationErrorMessageId) {
-          try {
-            await ctx.telegram.deleteMessage(ctx.chat.id, ctx.scene.state.lastValidationErrorMessageId);
-            ctx.scene.state.lastValidationErrorMessageId = undefined;
-          } catch (e) {
-            logger.warn('Не удалось удалить предыдущее сообщение об ошибке валидации:', e);
-          }
-        }
-        fabrics = await loadFabricsData(userId);
-        fabric = fabrics.find(f => f.id === fabricId);
-        await safeEdit(
-          ctx,
-          `✏️ Редактирование: ${fabric.name} - ${fabric.price} $`,
-          editFabricKeyboard(fabric)
-        );
         ctx.scene.state.editing = null;
+        await showFabricList(ctx, '✅ Данные обновлены!');
       } else {
-        const newMsg = await safeEdit(ctx, 'Ошибка при обновлении ткани. Попробуйте снова.', keyboards.backAndMainMenuKeyboard());
-        ctx.scene.state.lastValidationErrorMessageId = newMsg.message_id;
+        await safeEdit(ctx, '❌ Ошибка при обновлении. Возможно, товар с таким названием уже существует в этом каталоге.', { reply_markup: { inline_keyboard: [[Markup.button.callback('🔙 Назад', 'back_to_fabrics_list')]] } });
       }
     } else {
       logger.warn(`Ткань с ID ${fabricId} не найдена для редактирования.`);
-      await ctx.deleteMessage();
-      await safeEdit(ctx, 'Ткань не найдена. Попробуйте снова.', fabricsKeyboard(await loadFabricsData(userId)));
+      await showFabricList(ctx, 'Ткань не найдена. Попробуйте снова.');
       ctx.scene.state.editing = null;
     }
-  }
-  else {
-    await ctx.deleteMessage();
-    const newMsg = await safeEdit(ctx, 'Пожалуйста, используйте кнопки или введите запрашиваемую информацию.', keyboards.backAndMainMenuKeyboard());
-    ctx.scene.state.lastValidationErrorMessageId = newMsg.message_id;
+  } else {
+    await showFabricList(ctx, 'Пожалуйста, используйте кнопки.');
   }
 });
 
-// Новая кнопка: Сброс цен на ткани
 scene.action('reset_fabrics', async (ctx) => {
   const userId = ctx.from.id;
   await ctx.answerCbQuery('Сброс цен на ткани...');
   const success = await resetFabricsToDefault(userId);
 
   if (success) {
-    await ctx.answerCbQuery('Цены на ткани сброшены до стандартных!');
+    await ctx.answerCbQuery('Цены на ткани сброшены до стандартных!', true);
   } else {
-    await ctx.answerCbQuery('Ошибка при сбросе цен на ткани.');
+    await ctx.answerCbQuery('Ошибка при сбросе цен на ткани.', true);
   }
 
-  await safeEdit(
-    ctx,
-    '📦 Управление тканями:',
-    fabricsKeyboard(await loadFabricsData(userId))
-  );
+  await showFabricList(ctx);
 });
 
-// Обработчик для универсальной кнопки "Назад"
-scene.action('back_action', async (ctx) => {
-  await ctx.answerCbQuery();
-  const userId = ctx.from.id;
-  if (ctx.scene.state.waitingForFabric || ctx.scene.state.editing) {
-    await safeEdit(
-      ctx,
-      '📦 Управление тканями:',
-      fabricsKeyboard(await loadFabricsData(userId))
-    );
-    ctx.scene.state.waitingForFabric = false;
-    ctx.scene.state.editing = null; // Выходим из режима редактирования
-  } else {
-    // В любом другом случае возвращаемся в главное меню
-    await ctx.scene.leave();
-    const user = await findUser(userId);
-    const isAdmin = user && user.isAdmin;
-    const main_menu_msg = await safeEdit(ctx, 'Добро пожаловать!', await keyboards.mainMenu(isAdmin));
-    ctx.session.mainMessage = main_menu_msg;
-  }
-});
-
-// Навигация (exit_to_menu переименовано в to_menu для унификации)
-scene.action('to_menu', async (ctx) => {
-  await ctx.answerCbQuery();
-  ctx.scene.leave();
-  const userId = ctx.from.id;
-  const user = await findUser(userId);
-  const isAdmin = user && user.isAdmin;
-  const main_menu_msg = await safeEdit(ctx, 'Добро пожаловать!', await keyboards.mainMenu(isAdmin));
-  ctx.session.mainMessage = main_menu_msg;
-});
-
-// Обработчик для кнопки "Назад" из меню редактирования ткани
-scene.action('back_to_fabrics', async (ctx) => {
-  await ctx.answerCbQuery();
-  const userId = ctx.from.id;
-  await safeEdit(
-    ctx,
-    '📦 Управление тканями:',
-    fabricsKeyboard(await loadFabricsData(userId))
-  );
-  ctx.scene.state.editing = null; // Сбрасываем состояние редактирования
+scene.on('message', async (ctx) => {
+    try {
+        await ctx.deleteMessage();
+    } catch(e) {/*ignore*/}
+    await showFabricList(ctx, 'Пожалуйста, используйте кнопки.');
 });
 
 module.exports = scene;

@@ -57,7 +57,7 @@ async function addUser(user) {
 // findUser теперь ищет пользователя в базе данных
 async function findUser(userId) {
   try {
-    const res = await query('SELECT id, telegram_username, name, phone_number, source, added_by_admin_id, is_admin, is_approved FROM users WHERE id = $1', [userId]);
+    const res = await query('SELECT id, telegram_username, name, phone_number, source, added_by_admin_id, is_admin, is_approved, subscription_type, subscription_end_date FROM users WHERE id = $1', [userId]);
     if (res.rows.length > 0) {
       const row = res.rows[0];
       return {
@@ -68,7 +68,9 @@ async function findUser(userId) {
         source: row.source,
         addedBy: row.added_by_admin_id,
         isAdmin: row.is_admin,
-        isApproved: row.is_approved
+        isApproved: row.is_approved,
+        subscriptionType: row.subscription_type,
+        subscriptionEndDate: row.subscription_end_date
       };
     }
     return null;

@@ -4,16 +4,29 @@ const calculatorScene = require('./src/scenes/calculatorScene');
 const fabricsScene = require('./src/scenes/fabricsScene');
 const accessoriesScene = require('./src/scenes/accessoriesScene');
 const requestAccessScene = require('./src/scenes/requestAccessScene');
+const adminScene = require('./src/scenes/adminScene');
+const profileScene = require('./src/scenes/profileScene');
+const materialsScene = require('./src/scenes/materialsScene');
+const supportScene = require('./src/scenes/supportScene');
 const { findUser, addUser } = require('./src/utils/userManagement');
 const keyboards = require('./src/keyboards/keyboards');
 const logger = require('./src/utils/logger');
+const { query } = require('./src/db');
 
 const ADMIN_ID = parseInt(process.env.ADMIN_ID);
 logger.info('Загруженный ADMIN_ID:', ADMIN_ID);
 
 const bot = new Telegraf(process.env.BOT_TOKEN);
-const adminScene = require('./src/scenes/adminScene');
-const stage = new Scenes.Stage([calculatorScene, fabricsScene, accessoriesScene, requestAccessScene, adminScene]);
+const stage = new Scenes.Stage([
+  requestAccessScene,
+  fabricsScene,
+  accessoriesScene,
+  adminScene,
+  calculatorScene,
+  profileScene,
+  materialsScene,
+  supportScene
+]);
 
 bot.use(session());
 bot.use(stage.middleware());
@@ -147,42 +160,34 @@ bot.start(async (ctx) => {
 });
 
 // Обработчики меню
-bot.action('go_calc', async (ctx) => {
-  await ctx.answerCbQuery();
-  logger.info('index.js: go_calc: Текущий ctx.session.mainMessage перед удалением:', ctx.session.mainMessage ? ctx.session.mainMessage.message_id : 'undefined');
-  if (ctx.session.mainMessage && ctx.session.mainMessage.message_id) {
-    try {
-      await ctx.telegram.deleteMessage(ctx.chat.id, ctx.session.mainMessage.message_id);
-      ctx.session.mainMessage = undefined;
-      logger.info('index.js: go_calc: Сообщение главного меню успешно удалено.');
-    } catch (e) {
-      logger.warn('index.js: go_calc: Не удалось удалить сообщение главного меню для калькулятора:', e);
-    }
-  }
-  ctx.scene.enter('calculator');
-});
+bot.action('go_calc', (ctx) => ctx.scene.enter('calculator'));
 
 bot.action('fabrics_manage', async (ctx) => {
-  await ctx.answerCbQuery();
-  if (ctx.session.mainMessage) {
-    try {
-      const editedMsg = await ctx.telegram.editMessageText(
-        ctx.chat.id,
-        ctx.session.mainMessage.message_id,
-        undefined,
-        '📦 Управление тканями:',
-        { reply_markup: { inline_keyboard: [[{ text: '🔙 В меню', callback_data: 'exit_to_menu' }]] } }
-      );
-      ctx.scene.enter('fabricsManager', { mainMessage: editedMsg });
-    } catch (e) {
-      logger.warn('Не удалось отредактировать сообщение главного меню для тканей, отправляю новое:', e);
+  const user = await findUser(ctx.from.id);
+  if (user && user.isApproved) {
+    await ctx.answerCbQuery();
+    if (ctx.session.mainMessage) {
+      try {
+        const editedMsg = await ctx.telegram.editMessageText(
+          ctx.chat.id,
+          ctx.session.mainMessage.message_id,
+          undefined,
+          '📦 Управление тканями:',
+          { reply_markup: { inline_keyboard: [[{ text: '🔙 В меню', callback_data: 'exit_to_menu' }]] } }
+        );
+        ctx.scene.enter('fabricsManager', { mainMessage: editedMsg });
+      } catch (e) {
+        logger.warn('Не удалось отредактировать сообщение главного меню для тканей, отправляю новое:', e);
+        const newMsg = await ctx.reply('📦 Управление тканями:', { reply_markup: { inline_keyboard: [[{ text: '🔙 В меню', callback_data: 'exit_to_menu' }]] } });
+        ctx.scene.enter('fabricsManager', { mainMessage: newMsg });
+      }
+    } else {
       const newMsg = await ctx.reply('📦 Управление тканями:', { reply_markup: { inline_keyboard: [[{ text: '🔙 В меню', callback_data: 'exit_to_menu' }]] } });
+      logger.info('index.js: Передача newMsg в accessoriesManager (mainMessage не найдено):', newMsg);
       ctx.scene.enter('fabricsManager', { mainMessage: newMsg });
     }
   } else {
-    const newMsg = await ctx.reply('📦 Управление тканями:', { reply_markup: { inline_keyboard: [[{ text: '🔙 В меню', callback_data: 'exit_to_menu' }]] } });
-    logger.info('index.js: Передача newMsg в accessoriesManager (mainMessage не найдено):', newMsg);
-    ctx.scene.enter('fabricsManager', { mainMessage: newMsg });
+    await ctx.answerCbQuery('У вас нет доступа к этой функции.');
   }
 });
 
@@ -238,6 +243,8 @@ bot.action('admin_panel', async (ctx) => {
   }
   ctx.scene.enter('adminPanel');
 });
+
+bot.action('profile', (ctx) => ctx.scene.enter('profile'));
 
 // Обработчики для кнопок одобрения/отклонения администратором (перенесены из requestAccessScene)
 bot.action(/^approve_(fabric|customer|supplier)_(\d+)$/, async (ctx) => {
@@ -319,6 +326,53 @@ bot.action(/^deny_(\d+)$/, async (ctx) => {
     logger.error(`Ошибка при обработке отклонения заявки для пользователя ${userIdToDeny}:`, error);
     await ctx.reply(`Произошла внутренняя ошибка при отклонении заявки пользователя ${userIdToDeny}.`);
   }
+});
+
+// Глобальный обработчик ответов админа на тикеты
+bot.on('text', async (ctx, next) => {
+  // Проверяем, является ли сообщение ответом (reply) и отправлено ли оно админом
+  if (ctx.message.reply_to_message && ctx.from.id === ADMIN_ID) {
+    const repliedMessage = ctx.message.reply_to_message;
+    const caption = repliedMessage.caption;
+    
+    // Ищем в подписи отвеченного сообщения ID тикета
+    const ticketMatch = caption && caption.match(/#(\d+)/);
+    if (ticketMatch && ticketMatch[1]) {
+      const ticketId = parseInt(ticketMatch[1]);
+      const adminResponseText = ctx.message.text;
+
+      try {
+        // Находим пользователя по ID тикета
+        const ticketRes = await query('SELECT user_id FROM support_tickets WHERE id = $1', [ticketId]);
+        if (ticketRes.rows.length > 0) {
+          const targetUserId = ticketRes.rows[0].user_id;
+
+          // Обновляем тикет в БД
+          await query(
+            "UPDATE support_tickets SET status = 'closed', admin_response = $1 WHERE id = $2",
+            [adminResponseText, ticketId]
+          );
+
+          // Отправляем ответ пользователю
+          await ctx.telegram.sendMessage(targetUserId, `*Ответ от поддержки по вашему обращению #${ticketId}:*\n\n${adminResponseText}`, { parse_mode: 'Markdown' });
+
+          // Уведомляем админа, что ответ доставлен
+          await ctx.reply(`✅ Ваш ответ на тикет #${ticketId} успешно отправлен пользователю.`);
+          logger.info(`Admin replied to ticket #${ticketId}. Ticket closed.`);
+
+        } else {
+          await ctx.reply(`❌ Не удалось найти тикет с ID #${ticketId} в базе данных.`);
+        }
+      } catch (error) {
+        logger.error(`Error processing admin reply to ticket #${ticketId}:`, error);
+        await ctx.reply('Произошла ошибка при обработке вашего ответа.');
+      }
+      return; // Прерываем дальнейшую обработку, так как это был ответ на тикет
+    }
+  }
+
+  // Если это не ответ на тикет, передаем управление дальше
+  return next();
 });
 
 bot.catch((err, ctx) => {

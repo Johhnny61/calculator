@@ -1,50 +1,53 @@
 const { Scenes, Markup } = require('telegraf');
-const keyboards = require('../keyboards/keyboards'); // Исправленный путь импорта
-const { loadAccessoriesData, addAccessory, updateAccessory, deleteAccessory, resetAccessoriesToDefault, safeEdit } = require('../utils/helpers'); // Обновленный импорт
+const keyboards = require('../keyboards/keyboards');
+const { loadAccessoriesData, addAccessory, updateAccessory, deleteAccessory, resetAccessoriesToDefault, safeEdit } = require('../utils/helpers');
 const logger = require('../utils/logger');
 const { findUser } = require('../utils/userManagement');
 
-const ADMIN_ID = parseInt(process.env.ADMIN_ID);
-
-const scene = new Scenes.BaseScene('accessoriesManager');
+const scene = new Scenes.BaseScene('accessoriesScene');
 
 // Главное меню фурнитуры
 scene.enter(async (ctx) => {
-  const userId = ctx.from.id; // Получаем ID пользователя
-  const accessories = await loadAccessoriesData(userId); // Передаем userId
+  const userId = ctx.from.id;
+  const user = await findUser(userId);
+  const catalogType = ctx.scene.state.catalogType || 'my'; // по умолчанию - личный
+  ctx.scene.state.catalogType = catalogType; // сохраняем для дальнейшего использования
 
-  // Удаляем предыдущее сообщение, если оно есть, чтобы гарантировать чистое состояние
-  if (ctx.scene.state.mainMessage && ctx.scene.state.mainMessage.message_id) {
-    try {
-      await ctx.telegram.deleteMessage(ctx.chat.id, ctx.scene.state.mainMessage.message_id);
-    } catch (e) {
-      logger.warn('Не удалось удалить предыдущее mainMessage при входе в accessoriesScene:', e);
-    }
-  }
+  const accessories = await loadAccessoriesData(userId, catalogType);
 
-  // Всегда отправляем новое сообщение и сохраняем его как mainMessage для этой сцены
-  const newMsg = await ctx.reply('🔩 Управление фурнитурой:', accessoriesKeyboard(accessories));
-  ctx.scene.state.mainMessage = newMsg;
+  const title = catalogType === 'my' ? '🔩 Моя фурнитура' : '🌐 Общая фурнитура';
+  
+  await safeEdit(ctx, title, accessoriesKeyboard(accessories, catalogType, user.isAdmin));
 });
 
-const accessoriesKeyboard = (accessories) => {
-  const buttons = accessories.map(a => Markup.button.callback(`${a.name} - ${a.price} сом`, `edit_accessory_${a.id}`));
+const accessoriesKeyboard = (accessories, catalogType, isAdmin) => {
+  const buttons = accessories.map(f => Markup.button.callback(`${f.name} - ${f.price} сом`, `edit_accessory_${f.id}`));
 
   const rows = [];
   for (let i = 0; i < buttons.length; i += 2) {
     rows.push(buttons.slice(i, i + 2));
   }
 
+  // Кнопки управления доступны только в личном каталоге, или для админа в любом каталоге
+  if (catalogType === 'my' || isAdmin) {
+    const managementButtons = [];
+    managementButtons.push(Markup.button.callback('➕ Добавить', 'add_accessory'));
+    if (catalogType === 'my') {
+      managementButtons.push(Markup.button.callback('🔄 Сбросить', 'reset_accessories'));
+    }
+    rows.push(managementButtons);
+  }
+
   rows.push([
-    Markup.button.callback('➕ Добавить фурнитуру', 'add_accessory'),
-    Markup.button.callback('🔄 Сбросить цены', 'reset_accessories'),
-  ]);
-  rows.push([
-    Markup.button.callback('🔙 В меню', 'to_menu')
+    Markup.button.callback('🔙 Назад', 'back_to_materials_menu')
   ]);
   
   return Markup.inlineKeyboard(rows);
 };
+
+scene.action('back_to_materials_menu', (ctx) => {
+  ctx.scene.enter('materialsScene');
+});
 
 // Добавление фурнитуры
 scene.action('add_accessory', async (ctx) => {
@@ -60,35 +63,38 @@ scene.action('add_accessory', async (ctx) => {
 // Редактирование фурнитуры
 scene.action(/^edit_accessory_(\d+)$/, async (ctx) => {
   const accessoryId = parseInt(ctx.match[1]);
-  const userId = ctx.from.id; // Получаем ID пользователя
-  const accessories = await loadAccessoriesData(userId); // Передаем userId
+  const userId = ctx.from.id;
+  const catalogType = ctx.scene.state.catalogType;
+  const accessories = await loadAccessoriesData(userId, catalogType);
   const accessory = accessories.find(a => a.id === accessoryId);
   
   if (accessory) {
+    const user = await findUser(userId);
     await ctx.answerCbQuery();
     await safeEdit(
       ctx,
       `✏️ Редактирование: ${accessory.name} - ${accessory.price} сом`,
-      editAccessoryKeyboard(accessory)
+      editAccessoryKeyboard(accessory, catalogType, user.isAdmin)
     );
   } else {
     logger.warn(`Фурнитура с ID ${accessoryId} не найдена для редактирования.`);
     await ctx.answerCbQuery('Фурнитура не найдена. Попробуйте снова.');
-    await safeEdit(ctx, 'Фурнитура не найдена. Попробуйте снова.', accessoriesKeyboard(await loadAccessoriesData(userId))); // Передаем userId
+    const user = await findUser(userId);
+    await safeEdit(ctx, 'Фурнитура не найдена...', accessoriesKeyboard(await loadAccessoriesData(userId, catalogType), catalogType, user.isAdmin));
   }
 });
 
-const editAccessoryKeyboard = (accessory) => {
-  return Markup.inlineKeyboard([
-    [
+const editAccessoryKeyboard = (accessory, catalogType, isAdmin) => {
+  const rows = [];
+  if (catalogType === 'my' || isAdmin) {
+    rows.push([
       Markup.button.callback('✏️ Название', `change_name_${accessory.id}`),
       Markup.button.callback('💵 Цена', `change_price_${accessory.id}`)
-    ],
-    [
-      Markup.button.callback('❌ Удалить', `delete_accessory_${accessory.id}`),
-      Markup.button.callback('🔙 Назад', 'back_to_accessories')
-    ]
-  ]);
+    ]);
+    rows.push([Markup.button.callback('❌ Удалить', `delete_accessory_${accessory.id}`)]);
+  }
+  rows.push([Markup.button.callback('🔙 Назад', 'back_to_accessories_list')]);
+  return Markup.inlineKeyboard(rows);
 };
 
 // Обработчики изменений
@@ -126,7 +132,10 @@ scene.action(/^delete_accessory_(\d+)$/, async (ctx) => {
 
 // Обработка текстового ввода
 scene.on('text', async (ctx) => {
-  const userId = ctx.from.id; // Получаем ID пользователя
+  const userId = ctx.from.id;
+  const user = await findUser(userId);
+  const catalogType = ctx.scene.state.catalogType;
+  
   if (ctx.scene.state.waitingForAccessory) {
     const [name, priceStr] = ctx.message.text.split(' ');
     const price = parseFloat(priceStr);
@@ -150,11 +159,7 @@ scene.on('text', async (ctx) => {
           logger.warn('Не удалось удалить предыдущее сообщение об ошибке валидации:', e);
         }
       }
-      await safeEdit(
-        ctx,
-        '🔩 Управление фурнитурой:',
-        accessoriesKeyboard(await loadAccessoriesData(userId)) // Загружаем обновленные данные после добавления
-      );
+      await showAccessoryList(ctx);
       ctx.scene.state.waitingForAccessory = false;
     } else {
       const newMsg = await safeEdit(ctx, 'Ошибка при добавлении фурнитуры. Попробуйте снова.', keyboards.backAndMainMenuKeyboard());
@@ -164,7 +169,7 @@ scene.on('text', async (ctx) => {
   }
   else if (ctx.scene.state.editing) {
     const { accessoryId, field } = ctx.scene.state.editing;
-    let accessories = await loadAccessoriesData(userId); // Передаем userId
+    let accessories = await loadAccessoriesData(userId, catalogType); // Передаем userId
     let accessory = accessories.find(a => a.id === accessoryId);
     
     if (accessory) {
@@ -195,14 +200,7 @@ scene.on('text', async (ctx) => {
             logger.warn('Не удалось удалить предыдущее сообщение об ошибке валидации:', e);
           }
         }
-        // Перезагружаем данные для актуализации клавиатуры
-        accessories = await loadAccessoriesData(userId); 
-        accessory = accessories.find(a => a.id === accessoryId); // Получаем обновленный объект фурнитуры
-        await safeEdit(
-          ctx,
-          `✏️ Редактирование: ${accessory.name} - ${accessory.price} сом`,
-          editAccessoryKeyboard(accessory)
-        );
+        await showAccessoryList(ctx);
         ctx.scene.state.editing = null;
       } else {
         const newMsg = await safeEdit(ctx, 'Ошибка при обновлении фурнитуры. Попробуйте снова.', keyboards.backAndMainMenuKeyboard());
@@ -211,7 +209,7 @@ scene.on('text', async (ctx) => {
     } else {
       logger.warn(`Фурнитура с ID ${accessoryId} не найдена для редактирования.`);
       await ctx.deleteMessage();
-      await safeEdit(ctx, 'Фурнитура не найдена. Попробуйте снова.', accessoriesKeyboard(await loadAccessoriesData(userId))); // Передаем userId
+      await safeEdit(ctx, 'Фурнитура не найдена. Попробуйте снова.', accessoriesKeyboard(await loadAccessoriesData(userId, catalogType), catalogType, user.isAdmin));
       ctx.scene.state.editing = null;
     }
   }
@@ -287,5 +285,17 @@ scene.action('back_to_accessories', async (ctx) => {
   );
   ctx.scene.state.editing = null; // Сбрасываем состояние редактирования
 });
+
+async function showAccessoryList(ctx) {
+  const userId = ctx.from.id;
+  const user = await findUser(userId);
+  const catalogType = ctx.scene.state.catalogType || 'my';
+  const accessories = await loadAccessoriesData(userId, catalogType);
+  const title = catalogType === 'my' ? '🔩 Моя фурнитура' : '🌐 Общая фурнитура';
+  
+  await safeEdit(ctx, title, accessoriesKeyboard(accessories, catalogType, user.isAdmin));
+}
+
+scene.enter(showAccessoryList);
 
 module.exports = scene;
