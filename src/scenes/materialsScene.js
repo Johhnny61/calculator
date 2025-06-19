@@ -9,17 +9,25 @@ materialsScene.enter(async (ctx) => {
   await helpers.safeEdit(ctx, 'Выберите, с каким каталогом хотите работать:', keyboards.materialsMenu());
 });
 
-materialsScene.action('manage_my_fabrics', (ctx) => ctx.scene.enter('fabricsScene', { catalogType: 'my' }));
-materialsScene.action('manage_global_fabrics', (ctx) => ctx.scene.enter('fabricsScene', { catalogType: 'global' }));
-materialsScene.action('manage_my_accessories', (ctx) => ctx.scene.enter('accessoriesScene', { catalogType: 'my' }));
-materialsScene.action('manage_global_accessories', (ctx) => ctx.scene.enter('accessoriesScene', { catalogType: 'global' }));
+materialsScene.action('manage_my_fabrics', (ctx) => {
+  ctx.scene.enter('fabricsScene', { catalogType: 'my', mainMessage: ctx.session.mainMessage });
+});
+materialsScene.action('manage_global_fabrics', (ctx) => {
+  ctx.scene.enter('fabricsScene', { catalogType: 'global', mainMessage: ctx.session.mainMessage });
+});
+materialsScene.action('manage_my_accessories', (ctx) => {
+  ctx.scene.enter('accessoriesScene', { catalogType: 'my', mainMessage: ctx.session.mainMessage });
+});
+materialsScene.action('manage_global_accessories', (ctx) => {
+  ctx.scene.enter('accessoriesScene', { catalogType: 'global', mainMessage: ctx.session.mainMessage });
+});
 
 materialsScene.action('back_to_main_menu', async (ctx) => {
   await ctx.answerCbQuery();
   await ctx.scene.leave();
+  
   const user = await findUser(ctx.from.id);
-  const newMainMenu = await ctx.reply('Главное меню', await keyboards.mainMenu(user && user.isAdmin));
-  ctx.session.mainMessage = newMainMenu;
+  await helpers.safeEdit(ctx, 'Добро пожаловать!', await keyboards.mainMenu(user && user.isAdmin));
 });
 
 materialsScene.leave((ctx) => {

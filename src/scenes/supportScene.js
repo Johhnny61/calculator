@@ -3,6 +3,7 @@ const helpers = require('../utils/helpers');
 const logger =require('../utils/logger');
 const { findUser } = require('../utils/userManagement');
 const { query } = require('../db');
+const keyboards = require('../keyboards/keyboards');
 
 const ADMIN_ID = parseInt(process.env.ADMIN_ID);
 const supportScene = new Scenes.BaseScene('supportScene');
@@ -12,7 +13,7 @@ supportScene.enter(async (ctx) => {
   await helpers.safeEdit(ctx, 
     'Пожалуйста, прикрепите ОДНО фото (скриншот), иллюстрирующее проблему.',
     Markup.inlineKeyboard([
-      [Markup.button.callback('🔙 Отмена', 'back_to_profile')]
+      [Markup.button.callback('🔙 Отмена', 'back_to_main_menu')]
     ])
   );
   ctx.scene.state.waitingForPhoto = true;
@@ -27,7 +28,7 @@ supportScene.on('photo', async (ctx) => {
     await helpers.safeEdit(ctx, 
       '✅ Фото получено. Теперь, пожалуйста, опишите вашу проблему одним сообщением.',
       Markup.inlineKeyboard([
-        [Markup.button.callback('🔙 Отмена', 'back_to_profile')]
+        [Markup.button.callback('🔙 Отмена', 'back_to_main_menu')]
       ])
     );
     ctx.scene.state.waitingForPhoto = false;
@@ -68,16 +69,17 @@ supportScene.on('text', async (ctx) => {
     // Сообщаем пользователю и выходим
     await helpers.safeEdit(ctx, '✅ Ваше обращение принято! Мы свяжемся с вами в ближайшее время.',
       Markup.inlineKeyboard([
-        [Markup.button.callback('🏠 Главное меню', 'to_menu')]
+        [Markup.button.callback('🏠 Главное меню', 'back_to_main_menu')]
       ])
     );
-    await ctx.scene.leave();
   }
 });
 
-supportScene.action('back_to_profile', async (ctx) => {
+supportScene.action('back_to_main_menu', async (ctx) => {
   await ctx.answerCbQuery();
-  await ctx.scene.enter('profile');
+  await ctx.scene.leave();
+  const user = await findUser(ctx.from.id);
+  await helpers.safeEdit(ctx, 'Добро пожаловать!', await keyboards.mainMenu(user && user.isAdmin));
 });
 
 // Заглушка на случай если пользователь отправит что-то не то

@@ -157,7 +157,7 @@ async function generatePdf(products, outputPath, telegram, user) {
   }
 
   // --- Подвал ---
-  const bottom = doc.page.height - 50;
+  const bottom = doc.page.height - 70;
   doc.lineCap('butt').moveTo(50, bottom).lineTo(550, bottom).stroke(accentColor);
   doc.font('DejaVuSans').fontSize(8).fillColor(lightText)
      .text('Сгенерировано с помощью @shvei_calc_bot', 50, bottom + 10, { align: 'center' });

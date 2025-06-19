@@ -2,36 +2,11 @@ const { Scenes, Markup } = require('telegraf');
 const { findUser, addUser, deleteUser, findAllUsers } = require('../utils/userManagement');
 const keyboards = require('../keyboards/keyboards');
 const logger = require('../utils/logger');
-const { setUsdToKgsRate } = require('../utils/helpers');
+const { setUsdToKgsRate, safeEdit } = require('../utils/helpers');
 
 const ADMIN_ID = parseInt(process.env.ADMIN_ID);
 
 const adminScene = new Scenes.BaseScene('adminScene');
-
-// Универсальная функция безопасного редактирования сообщения
-async function safeEdit(ctx, text, extra) {
-  const messageToEdit = ctx.scene.state.mainMessage;
-
-  if (messageToEdit && typeof messageToEdit === 'object' && 'message_id' in messageToEdit) {
-    try {
-      await ctx.telegram.editMessageText(
-        ctx.chat.id,
-        messageToEdit.message_id,
-        undefined,
-        text,
-        extra
-      );
-    } catch (e) {
-      logger.error('Не удалось отредактировать существующее сообщение в adminScene, отправляю новое:', e);
-      const newMsg = await ctx.reply(text, extra);
-      ctx.scene.state.mainMessage = newMsg;
-    }
-  } else {
-    logger.warn('Не найдено действительное mainMessage в adminScene, отправляю новое сообщение.');
-    const newMsg = await ctx.reply(text, extra);
-    ctx.scene.state.mainMessage = newMsg;
-  }
-}
 
 // Клавиатура админ-меню
 const getAdminMenuKeyboard = () => Markup.inlineKeyboard([
@@ -52,11 +27,11 @@ adminScene.enter(async (ctx) => {
     }
   }
 
-  const msg = await ctx.reply(
+  await safeEdit(
+    ctx,
     '🛠️ Админ панель:',
     getAdminMenuKeyboard()
   );
-  ctx.scene.state.mainMessage = msg;
 });
 
 adminScene.action('view_users', async (ctx) => {
@@ -67,7 +42,7 @@ adminScene.action('view_users', async (ctx) => {
     userListText += 'Нет зарегистрированных пользователей.';
   } else {
     users.forEach(user => {
-      userListText += `\n*ID:* \`${user.id}\`\n*Имя:* ${user.name || user.telegram_username || 'N/A'}\n*Телефон:* ${user.phoneNumber || 'N/A'}\n*Роль:* ${user.source || 'N/A'}\n*Статус:* ${user.isApproved ? 'Одобрен' : 'Ожидает'}\n*Админ:* ${user.isAdmin ? 'Да' : 'Нет'}\n*Добавлен админом:* ${user.addedBy || 'N/A'}\n`;
+      userListText += `\n*ID:* \`${user.id}\`\n*Имя:* ${user.name || 'N/A'}\n*Username:* @${user.telegram_username || 'N/A'}\n*Телефон:* ${user.phoneNumber || 'N/A'}\n*Роль:* ${user.role || 'N/A'}\n*Статус:* ${user.isApproved ? '✅ Одобрен' : '⏳ Ожидает'}\n`;
     });
   }
   
@@ -75,14 +50,14 @@ adminScene.action('view_users', async (ctx) => {
     ctx,
     userListText,
     {
-      ...Markup.inlineKeyboard([
+      parse_mode: 'Markdown',
+      reply_markup: Markup.inlineKeyboard([
         ...users.map(user => [
           Markup.button.callback(`Изменить роль ${user.id}`, `edit_role_${user.id}`),
           Markup.button.callback(`Удалить ${user.id}`, `delete_user_${user.id}`)
         ]),
         [Markup.button.callback('⬅️ Назад', 'back_action')]
-      ]),
-      parse_mode: 'Markdown'
+      ]).reply_markup
     }
   );
 });
@@ -227,7 +202,7 @@ adminScene.on('message', async (ctx) => {
       const user = await findUser(userId);
 
       if (user) {
-        user.source = newRole;
+        user.role = newRole;
         user.isApproved = true;
         user.addedBy = ctx.from.id;
         user.isAdmin = (newRole === 'admin');
@@ -438,32 +413,32 @@ adminScene.action('back_action', async (ctx) => {
       userListText += 'Нет зарегистрированных пользователей.';
     } else {
       users.forEach(user => {
-        userListText += `\n*ID:* \`${user.id}\`\n*Имя:* ${user.name || user.telegram_username || 'N/A'}\n*Телефон:* ${user.phoneNumber || 'N/A'}\n*Роль:* ${user.source || 'N/A'}\n*Статус:* ${user.isApproved ? 'Одобрен' : 'Ожидает'}\n*Админ:* ${user.isAdmin ? 'Да' : 'Нет'}\n*Добавлен админом:* ${user.addedBy || 'N/A'}\n`;
+        userListText += `\n*ID:* \`${user.id}\`\n*Имя:* ${user.name || 'N/A'}\n*Username:* @${user.telegram_username || 'N/A'}\n*Телефон:* ${user.phoneNumber || 'N/A'}\n*Роль:* ${user.role || 'N/A'}\n*Статус:* ${user.isApproved ? '✅ Одобрен' : '⏳ Ожидает'}\n`;
       });
     }
     await safeEdit(
       ctx,
       userListText,
       {
-        ...Markup.inlineKeyboard([
+        parse_mode: 'Markdown',
+        reply_markup: Markup.inlineKeyboard([
           ...users.map(user => [
             Markup.button.callback(`Изменить роль ${user.id}`, `edit_role_${user.id}`),
             Markup.button.callback(`Удалить ${user.id}`, `delete_user_${user.id}`)
           ]),
           [Markup.button.callback('⬅️ Назад', 'back_action')]
-        ]),
-        parse_mode: 'Markdown'
+        ]).reply_markup
       }
     );
     ctx.scene.state.waitingForRole = false;
     ctx.scene.state.editingUserId = undefined;
   } else {
-    // По умолчанию, если никакое состояние не активно, возвращаемся в главное меню админки
-    await safeEdit(
-      ctx,
-      '🛠️ Админ панель:',
-      getAdminMenuKeyboard()
-    );
+    await ctx.scene.leave();
+    const userId = ctx.from.id;
+    const user = await findUser(userId);
+    const isAdmin = user && user.isAdmin;
+    const msg = await ctx.reply('Добро пожаловать!', await keyboards.mainMenu(isAdmin));
+    ctx.session.mainMessage = msg;
   }
 });
 

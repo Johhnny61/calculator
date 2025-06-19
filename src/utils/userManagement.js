@@ -96,17 +96,23 @@ async function deleteUser(userId) {
 }
 
 async function findAllUsers() {
-  const res = await query('SELECT * FROM users ORDER BY id');
-  return res.rows.map(row => ({
-    id: row.id,
-    telegram_username: row.telegram_username,
-    name: row.name,
-    phoneNumber: row.phone_number,
-    source: row.source,
-    addedBy: row.added_by_admin_id,
-    isAdmin: row.is_admin,
-    isApproved: row.is_approved
-  }));
+  try {
+    const res = await query('SELECT id, telegram_username, name, phone_number, source, role, added_by_admin_id, is_admin, is_approved FROM users ORDER BY created_at DESC');
+    return res.rows.map(row => ({
+      id: row.id,
+      telegram_username: row.telegram_username,
+      name: row.name,
+      phoneNumber: row.phone_number,
+      source: row.source,
+      role: row.role,
+      addedBy: row.added_by_admin_id,
+      isAdmin: row.is_admin,
+      isApproved: row.is_approved
+    }));
+  } catch (error) {
+    logger.error('Ошибка при получении всех пользователей из БД:', error);
+    return [];
+  }
 }
 
 async function findAllApprovedUsers() {

@@ -25,16 +25,18 @@ async function showProfile(ctx) {
   const photoFileId = user.photo_file_id;
 
   if (photoFileId) {
+    // Если есть фото, нам нужно отправить новое сообщение с фото, т.к. нельзя отредактировать текстовое в фото
+    // Поэтому сначала удаляем старое текстовое сообщение
+    if (ctx.session.mainMessage) {
+        await ctx.deleteMessage(ctx.session.mainMessage.message_id).catch(() => {});
+    }
     try {
-      // Сначала удаляем старое сообщение, если оно есть
-      if(ctx.scene.state.mainMessage) await ctx.deleteMessage(ctx.scene.state.mainMessage.message_id).catch(() => {});
-
       const photoMessage = await ctx.replyWithPhoto(photoFileId, {
         caption: profileInfo,
         parse_mode: 'Markdown',
         ...keyboards.profileMenu(),
       });
-      ctx.scene.state.mainMessage = photoMessage;
+      ctx.session.mainMessage = photoMessage; // Сохраняем новое сообщение
     } catch (error) {
       console.error('Ошибка отправки фото профиля:', error);
       const currentUser = await findUser(userId);
@@ -42,14 +44,12 @@ async function showProfile(ctx) {
         currentUser.photo_file_id = null;
         await addUser(currentUser);
       }
-      // Используем safeEdit, чтобы заменить сообщение с ошибкой на новое
-      const textMessage = await safeEdit(ctx, `${profileInfo}\n\n(Ваше предыдущее фото не найдено и было сброшено)`, keyboards.profileMenu());
-      ctx.scene.state.mainMessage = textMessage;
+      const textMessage = await ctx.reply(`${profileInfo}\n\n(Ваше предыдущее фото не найдено и было сброшено)`, keyboards.profileMenu());
+      ctx.session.mainMessage = textMessage;
     }
   } else {
-    // Для текстового профиля используем safeEdit, чтобы избежать дублирования
-    const textMessage = await safeEdit(ctx, profileInfo, keyboards.profileMenu());
-    ctx.scene.state.mainMessage = textMessage;
+    // Для текстового профиля просто редактируем существующее сообщение
+    await safeEdit(ctx, profileInfo, keyboards.profileMenu());
   }
 }
 
@@ -130,21 +130,20 @@ profileScene.on('photo', async (ctx) => {
   await showProfile(ctx);
 });
 
+profileScene.action('support', async (ctx) => {
+  await ctx.scene.enter('supportScene');
+});
+
 profileScene.action('back_to_main_menu', async (ctx) => {
   await ctx.answerCbQuery();
   await ctx.scene.leave();
 });
 
 profileScene.leave(async (ctx) => {
-  if (ctx.scene.state.mainMessage) {
-    try {
-      await ctx.deleteMessage(ctx.scene.state.mainMessage.message_id);
-    } catch(e) {}
-  }
+  // При выходе из сцены профиля мы хотим плавно вернуться в главное меню.
+  // safeEdit сам удалит старое сообщение (профиля) и отправит/отредактирует новое (главное меню).
   const user = await findUser(ctx.from.id);
-  const userIsAdmin = user ? user.isAdmin : false;
-  const message = await ctx.reply('Вы вернулись в главное меню.', await keyboards.mainMenu(userIsAdmin));
-  ctx.session.mainMessage = message;
+  await safeEdit(ctx, 'Добро пожаловать!', await keyboards.mainMenu(user && user.isAdmin));
 });
 
 // Убираем общий обработчик 'message', чтобы избежать лишних сообщений.

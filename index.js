@@ -161,27 +161,22 @@ bot.start(async (ctx) => {
 
 // Обработчики меню
 bot.action('go_calc', async (ctx) => {
-  await ctx.deleteMessage().catch(() => {});
   ctx.scene.enter('calculatorScene');
 });
 
 bot.action('my_catalogs', async (ctx) => {
-  await ctx.deleteMessage().catch(() => {});
   ctx.scene.enter('materialsScene');
 });
 
 bot.action('support', async (ctx) => {
-  await ctx.deleteMessage().catch(() => {});
   ctx.scene.enter('supportScene');
 });
 
 bot.action('profile', async (ctx) => {
-  await ctx.deleteMessage().catch(() => {});
   ctx.scene.enter('profileScene');
 });
 
 bot.action('admin_panel', async (ctx) => {
-  await ctx.deleteMessage().catch(() => {});
   ctx.scene.enter('adminScene');
 });
 
