@@ -203,7 +203,34 @@ adminScene.on('message', async (ctx) => {
     ctx.scene.state.waitingForNewUserId = false;
     ctx.scene.state.waitingForNewUserName = true;
   }
-  // ... и так далее для остальной логики ...
+  else if (ctx.scene.state.waitingForNewUserName) {
+    const name = text;
+    const newUserId = ctx.scene.state.newUserId;
+
+    if (!newUserId) {
+        await ctx.deleteMessage();
+        await safeEdit(ctx, 'Произошла ошибка состояния. Пожалуйста, начните заново.', getAdminMenuKeyboard());
+        ctx.scene.state.waitingForNewUserName = false;
+        return;
+    }
+    
+    const addedUser = await addUser({
+        id: newUserId,
+        name: name,
+        added_by_admin_id: ctx.from.id,
+        is_approved: true // Сразу одобряем пользователя, добавленного админом
+    });
+    await ctx.deleteMessage();
+
+    if (addedUser) {
+        await safeEdit(ctx, `✅ Пользователь "${name}" (ID: ${newUserId}) успешно добавлен и одобрен.\n\nПри необходимости вы можете изменить его тип в списке пользователей.`, getAdminMenuKeyboard());
+    } else {
+        await safeEdit(ctx, `❌ Ошибка при добавлении пользователя. Возможно, он уже существует или заблокировал бота.`, getAdminMenuKeyboard());
+    }
+
+    ctx.scene.state.waitingForNewUserName = false;
+    ctx.scene.state.newUserId = undefined;
+  }
   else if (ctx.scene.state.waitingForUsdRate) {
     const rate = parseFloat(text.replace(',', '.'));
     if (isNaN(rate) || rate <= 0) {
