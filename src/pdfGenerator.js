@@ -96,6 +96,7 @@ async function generatePdf(products, outputPath, telegram, user) {
     const fabricCost = Math.round(product.fabricAmount * product.fabric.price * usdToKgsRate);
     const accessoryCost = product.accessories.reduce((sum, acc) => sum + (acc.qty * acc.price), 0);
     const sewingCost = product.sewingCost || 0;
+    const extraCosts = product.extraCosts || 0;
     let totalBeforeMargin = fabricCost + accessoryCost + sewingCost;
 
     let marginText = '';
@@ -107,6 +108,9 @@ async function generatePdf(products, outputPath, telegram, user) {
       total = total + product.marginValue;
       marginText = `${product.marginValue} сом`;
     }
+    
+    // Добавляем доп. расходы после расчета маржи
+    total += extraCosts;
 
     // --- Отрисовка PDF ---
     doc.font('DejaVuSans-Bold').fontSize(16).fillColor(accentColor).text(`Изделие: "${product.name}"`);
@@ -143,6 +147,9 @@ async function generatePdf(products, outputPath, telegram, user) {
     drawSection('Итоги', () => {
         doc.text(`Себестоимость (материалы + работа): ${totalBeforeMargin} сом`);
         doc.text(`Маржа: ${marginText}`);
+        if (extraCosts > 0) {
+          doc.text(`Дополнительные расходы: ${extraCosts} сом`);
+        }
     });
 
     doc.font('DejaVuSans-Bold').fontSize(16).fillColor(accentColor)

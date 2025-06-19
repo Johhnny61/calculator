@@ -38,6 +38,7 @@ const getAdminMenuKeyboard = () => Markup.inlineKeyboard([
   [{ text: '👥 Просмотреть пользователей', callback_data: 'view_users' }],
   [{ text: '➕ Добавить пользователя', callback_data: 'add_new_user' }],
   [{ text: '💵 Установить курс USD', callback_data: 'set_usd_rate' }],
+  [{ text: '📢 Рассылка', callback_data: 'broadcast_message' }],
   [{ text: '🔙 В главное меню', callback_data: 'to_menu' }]
 ]);
 
@@ -115,6 +116,16 @@ adminScene.action('set_usd_rate', async (ctx) => {
   ctx.scene.state.waitingForUsdRate = true;
 });
 
+adminScene.action('broadcast_message', async (ctx) => {
+  await ctx.answerCbQuery();
+  await safeEdit(
+    ctx,
+    'Отправьте сообщение, которое хотите разослать всем пользователям (текст, фото, видео и т.д.).',
+    keyboards.getBackKeyboard()
+  );
+  ctx.scene.state.waitingForBroadcastMessage = true;
+});
+
 adminScene.action('skip_phone_number', async (ctx) => {
   await ctx.answerCbQuery();
   ctx.scene.state.newUserPhone = null;
@@ -148,7 +159,44 @@ adminScene.action(/^delete_user_(.+)$/, async (ctx) => {
   }
 });
 
-adminScene.on('text', async (ctx) => {
+adminScene.on('message', async (ctx) => {
+  // 1. Обработка рассылки (должна быть первой и ловить любой тип сообщения)
+  if (ctx.scene.state.waitingForBroadcastMessage) {
+    ctx.scene.state.waitingForBroadcastMessage = false;
+
+    const { findAllApprovedUsers } = require('../utils/userManagement');
+    const userIds = await findAllApprovedUsers();
+
+    if (!userIds || userIds.length === 0) {
+      await safeEdit(ctx, 'Нет одобренных пользователей (кроме админов) для рассылки.', getAdminMenuKeyboard());
+      return;
+    }
+
+    await safeEdit(ctx, `Начинаю рассылку для ${userIds.length} пользователей...`, getAdminMenuKeyboard());
+
+    let successCount = 0;
+    let errorCount = 0;
+
+    for (const userId of userIds) {
+      try {
+        await ctx.telegram.copyMessage(userId, ctx.chat.id, ctx.message.message_id);
+        successCount++;
+        await new Promise(resolve => setTimeout(resolve, 100)); // Задержка
+      } catch (error) {
+        errorCount++;
+        logger.error(`Ошибка при отправке сообщения пользователю ${userId}:`, error.description);
+      }
+    }
+    
+    await ctx.reply(`📢 Рассылка завершена!\n\n✅ Успешно: ${successCount}\n❌ Ошибок: ${errorCount}`);
+    
+    // Возвращаем главное меню админки
+    const newMsg = await ctx.reply('🛠️ Админ панель:', getAdminMenuKeyboard());
+    ctx.scene.state.mainMessage = newMsg;
+    return;
+  }
+
+  // 2. Обработка остального (преимущественно текстового) ввода
   if (ctx.scene.state.lastValidationErrorMessageId) {
     try {
       await ctx.telegram.deleteMessage(ctx.chat.id, ctx.scene.state.lastValidationErrorMessageId);
@@ -158,8 +206,17 @@ adminScene.on('text', async (ctx) => {
     }
   }
 
+  // Убедимся, что дальнейшая логика работает только с текстом
+  if (!ctx.message || !ctx.message.text) {
+    await ctx.deleteMessage().catch(() => {});
+    const errorMsg = await ctx.reply('Пожалуйста, используйте кнопки или отправьте текстовое сообщение.', keyboards.getBackKeyboard());
+    ctx.scene.state.lastValidationErrorMessageId = errorMsg.message_id;
+    return;
+  }
+  const text = ctx.message.text.trim();
+
   if (ctx.scene.state.waitingForRole && ctx.scene.state.editingUserId) {
-    const newRole = ctx.message.text.trim().toLowerCase();
+    const newRole = text.toLowerCase();
     const validRoles = ['guest', 'fabric', 'customer', 'supplier', 'admin'];
 
     if (validRoles.includes(newRole)) {
@@ -205,7 +262,7 @@ adminScene.on('text', async (ctx) => {
     ctx.scene.state.editingUserId = undefined;
     ctx.scene.state.waitingForRole = false;
   } else if (ctx.scene.state.waitingForNewUserId) {
-    const newUserId = parseInt(ctx.message.text.trim());
+    const newUserId = parseInt(text);
 
     if (isNaN(newUserId) || newUserId <= 0) {
       await ctx.deleteMessage();
@@ -233,7 +290,7 @@ adminScene.on('text', async (ctx) => {
     ctx.scene.state.waitingForNewUserName = true;
 
   } else if (ctx.scene.state.waitingForNewUserName) {
-    const newUserName = ctx.message.text.trim();
+    const newUserName = text;
     ctx.scene.state.newUserName = newUserName;
     await ctx.deleteMessage();
     await safeEdit(
@@ -245,7 +302,7 @@ adminScene.on('text', async (ctx) => {
     ctx.scene.state.waitingForNewUserPhone = true;
 
   } else if (ctx.scene.state.waitingForNewUserPhone) {
-    const newPhoneNumber = ctx.message.text.trim();
+    const newPhoneNumber = text;
     if (!/^[0-9+()\s-]+$/.test(newPhoneNumber)) {
       await ctx.deleteMessage();
       const errorMsg = await ctx.reply('⚠️ Неверный формат номера телефона. Используйте только цифры, +, (, ), -, пробелы.', keyboards.getBackKeyboard());
@@ -263,7 +320,7 @@ adminScene.on('text', async (ctx) => {
     ctx.scene.state.waitingForNewUserSource = true;
 
   } else if (ctx.scene.state.waitingForNewUserSource) {
-    const newSource = ctx.message.text.trim();
+    const newSource = text;
     ctx.scene.state.newUserSource = newSource;
     await ctx.deleteMessage();
 
@@ -305,7 +362,7 @@ adminScene.on('text', async (ctx) => {
     ctx.scene.state.newUserSource = undefined;
 
   } else if (ctx.scene.state.waitingForUsdRate) {
-    const rate = parseFloat(ctx.message.text.trim().replace(',', '.'));
+    const rate = parseFloat(text.replace(',', '.'));
 
     if (isNaN(rate) || rate <= 0) {
       await ctx.deleteMessage();
@@ -330,6 +387,7 @@ adminScene.on('text', async (ctx) => {
     ctx.scene.state.waitingForUsdRate = false;
 
   } else {
+    // Если ни одно из состояний не активно, сообщаем об ошибке
     await ctx.deleteMessage();
     const errorMsg = await ctx.reply('Пожалуйста, используйте кнопки или введите запрашиваемую информацию.', keyboards.getBackKeyboard());
     ctx.scene.state.lastValidationErrorMessageId = errorMsg.message_id;

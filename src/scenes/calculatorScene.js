@@ -137,6 +137,28 @@ calculatorScene.on('text', async (ctx) => {
       ctx.scene.state.product.marginType = marginType;
       await ctx.deleteMessage();
 
+      await helpers.safeEdit(ctx, 'Введите дополнительные расходы в сомах (например, на логистику, упаковку). Введите 0, если их нет.', keyboards.getBackKeyboard());
+      ctx.scene.state.waitingForMargin = false;
+      ctx.scene.state.waitingForExtraCosts = true;
+
+    } catch (e) {
+      if (e.message.includes('validation')) {
+         await ctx.deleteMessage();
+         const newMsg = await helpers.safeEdit(ctx, 'Введите корректную маржу (например: 10% или 500).', keyboards.getBackKeyboard());
+         ctx.scene.state.lastValidationErrorMessageId = newMsg.message_id;
+      } else {
+        logger.error("Ошибка в блоке waitingForMargin:", e);
+        await ctx.reply("Произошла непредвиденная ошибка. Попробуйте еще раз.");
+        await ctx.scene.leave();
+      }
+    }
+  }
+  else if (ctx.scene.state.waitingForExtraCosts) {
+    try {
+      const extraCosts = helpers.validateInput(ctx, ctx.message.text, 'extraCosts');
+      ctx.scene.state.product.extraCosts = extraCosts;
+      await ctx.deleteMessage();
+
       const productsToGeneratePdf = [];
 
       for (const fabric of ctx.scene.state.product.selectedFabrics) {
@@ -189,10 +211,10 @@ calculatorScene.on('text', async (ctx) => {
     } catch (e) {
       if (e.message.includes('validation')) {
          await ctx.deleteMessage();
-         const newMsg = await helpers.safeEdit(ctx, 'Введите корректную маржу (например: 10% или 500).', keyboards.getBackKeyboard());
+         const newMsg = await helpers.safeEdit(ctx, 'Введите корректную сумму доп. расходов (например: 150).', keyboards.getBackKeyboard());
          ctx.scene.state.lastValidationErrorMessageId = newMsg.message_id;
       } else {
-        logger.error("Ошибка в блоке waitingForMargin:", e);
+        logger.error("Ошибка в блоке waitingForExtraCosts:", e);
         await ctx.reply("Произошла непредвиденная ошибка. Попробуйте еще раз.");
         await ctx.scene.leave();
       }
@@ -388,7 +410,11 @@ calculatorScene.action('done_selecting_accessories', async (ctx) => {
 calculatorScene.action('back_action', async (ctx) => {
   await ctx.answerCbQuery();
 
-  if (ctx.scene.state.waitingForMargin) {
+  if (ctx.scene.state.waitingForExtraCosts) {
+    ctx.scene.state.waitingForExtraCosts = false;
+    ctx.scene.state.waitingForMargin = true;
+    await helpers.safeEdit(ctx, 'Введите маржу в процентах или в сомах:', keyboards.getBackKeyboard());
+  } else if (ctx.scene.state.waitingForMargin) {
     ctx.scene.state.waitingForMargin = false;
     ctx.scene.state.waitingForSewingCost = true;
     await helpers.safeEdit(ctx, 'Введите стоимость пошива (сом):', keyboards.getBackKeyboard());

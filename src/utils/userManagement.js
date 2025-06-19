@@ -96,25 +96,16 @@ async function deleteUser(userId) {
 }
 
 async function findAllUsers() {
-    try {
-        const result = await query('SELECT id, telegram_username, name, phone_number, source, added_by_admin_id, is_admin, is_approved FROM users'); // Используем query
-        return result.rows.map(row => ({
-            id: row.id,
-            telegram_username: row.telegram_username,
-            name: row.name,
-            phoneNumber: row.phone_number,
-            source: row.source,
-            addedBy: row.added_by_admin_id,
-            isAdmin: row.is_admin,
-            isApproved: row.is_approved
-        }));
-    } catch (error) {
-        logger.error('Ошибка при получении всех пользователей:', error);
-        return [];
-    } 
+  const res = await query('SELECT * FROM users ORDER BY id');
+  return res.rows;
 }
 
-async function updateUserApproval(userId, isApproved, approvalType, adminId) {
+async function findAllApprovedUsers() {
+  const res = await query('SELECT id FROM users WHERE is_approved = true AND is_admin = false');
+  return res.rows.map(row => row.id);
+}
+
+async function updateUserApproval(userId, isApproved, role, addedBy, isAdmin = false) {
   try {
     await query(`
       UPDATE users
@@ -123,8 +114,8 @@ async function updateUserApproval(userId, isApproved, approvalType, adminId) {
           added_by_admin_id = $3,
           updated_at = CURRENT_TIMESTAMP
       WHERE id = $4
-    `, [isApproved, approvalType, adminId, userId]);
-    logger.info(`User ${userId} approval status set to ${isApproved} with type ${approvalType}.`);
+    `, [isApproved, role, addedBy, userId]);
+    logger.info(`User ${userId} approval status set to ${isApproved} with type ${role}.`);
     return true;
   } catch (error) {
     logger.error(`Error updating user ${userId} approval status:`, error);
@@ -156,6 +147,7 @@ module.exports = {
   findUser,
   deleteUser,
   findAllUsers,
+  findAllApprovedUsers,
   updateUserApproval,
   denyUserRequest
 };
