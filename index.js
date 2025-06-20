@@ -141,14 +141,14 @@ bot.start(async (ctx) => {
     await addUser(user);
     logger.info(`Новый пользователь ${userId} добавлен.`);
 
-    await ctx.replyWithVideo('BAACAgQAAxkBAAIFAmhU__1zUqCIGZabg5FB29SWoXoRAALnFwACpXeoUtChxK5svw1nNgQ');
+    await ctx.replyWithVideo('BAACAgQAAxkBAAIGr2hVBFwVx_PH5ded5Xk66lOYDo23AALnFwACpXeoUklK2hHcIWhGNgQ');
     const guestMessage = await ctx.reply(
       '👋 Привет! Ваш доступ ограничен. Пожалуйста, запросите доступ, чтобы использовать все функции бота.',
       Markup.inlineKeyboard([[{ text: '🔑 Получить доступ', callback_data: 'request_access' }]])
     );
     ctx.session.mainMessage = guestMessage;
   } else if (!user.isApproved) {
-    await ctx.replyWithVideo('BAACAgQAAxkBAAIFAmhU__1zUqCIGZabg5FB29SWoXoRAALnFwACpXeoUtChxK5svw1nNgQ');
+    await ctx.replyWithVideo('BAACAgQAAxkBAAIGr2hVBFwVx_PH5ded5Xk66lOYDo23AALnFwACpXeoUklK2hHcIWhGNgQ');
     const guestMessage = await ctx.reply(
       '👋 Ваш доступ ограничен. Пожалуйста, запросите доступ, чтобы использовать все функции бота.',
       Markup.inlineKeyboard([[{ text: '🔑 Получить доступ', callback_data: 'request_access' }]])
@@ -182,6 +182,23 @@ bot.action('profile', async (ctx) => {
 bot.action('admin_panel', async (ctx) => {
   ctx.scene.enter('adminScene');
 });
+
+// --- ВРЕМЕННЫЙ ИНСТРУМЕНТ ДЛЯ ПОЛУЧЕНИЯ FILE_ID ---
+// Просто отправьте боту видео, и он вернет его file_id.
+bot.on('video', async (ctx) => {
+    const video = ctx.message.video;
+    logger.info(`--- ПОЛУЧЕН FILE_ID ДЛЯ ВИДЕО ---`);
+    logger.info(`Имя файла: ${video.file_name || 'N/A'}`);
+    logger.info(`FILE_ID: ${video.file_id}`);
+    logger.info(`---------------------------------`);
+    
+    await ctx.reply(
+        `Видео получено.\nИмя файла: \`${video.file_name || 'N/A'}\`\n\n` +
+        `Вот его ID (нажмите, чтобы скопировать):\n\`${video.file_id}\``,
+        { parse_mode: 'Markdown' }
+    );
+});
+// --- КОНЕЦ ВРЕМЕННОГО ИНСТРУМЕНТА ---
 
 bot.action('request_access', async (ctx) => {
   await ctx.answerCbQuery();
@@ -328,7 +345,7 @@ bot.on('text', async (ctx, next) => {
 
 bot.action('how_to_use', async (ctx) => {
     await ctx.deleteMessage().catch(() => {});
-    await ctx.replyWithVideo('BAACAgQAAxkBAAIFBGhVAAEhUhghoNydyQZQkxTce4CmSwAC5hcAAqV3qFLpAXYB71SIkDYE');
+    await ctx.replyWithVideo('BAACAgQAAxkBAAIGsWhVBH5Kc_reYgMpOXhT2qMQAy4tAALmFwACpXeoUnoiaUwBJw7xNgQ');
     const user = await findUser(ctx.from.id);
     const isAdmin = user && user.isAdmin;
     const msg = await ctx.reply('Добро пожаловать!', await keyboards.mainMenu(isAdmin));
