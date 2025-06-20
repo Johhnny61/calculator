@@ -12,6 +12,7 @@ const { findUser, addUser } = require('./src/utils/userManagement');
 const keyboards = require('./src/keyboards/keyboards');
 const logger = require('./src/utils/logger');
 const { query } = require('./src/db');
+const { Input } = require('telegraf');
 
 const ADMIN_ID = parseInt(process.env.ADMIN_ID);
 logger.info('Загруженный ADMIN_ID:', ADMIN_ID);
@@ -140,12 +141,14 @@ bot.start(async (ctx) => {
     await addUser(user);
     logger.info(`Новый пользователь ${userId} добавлен.`);
 
+    await ctx.replyWithVideo('BAACAgQAAxkBAAIFAmhU__1zUqCIGZabg5FB29SWoXoRAALnFwACpXeoUtChxK5svw1nNgQ');
     const guestMessage = await ctx.reply(
       '👋 Привет! Ваш доступ ограничен. Пожалуйста, запросите доступ, чтобы использовать все функции бота.',
       Markup.inlineKeyboard([[{ text: '🔑 Получить доступ', callback_data: 'request_access' }]])
     );
     ctx.session.mainMessage = guestMessage;
   } else if (!user.isApproved) {
+    await ctx.replyWithVideo('BAACAgQAAxkBAAIFAmhU__1zUqCIGZabg5FB29SWoXoRAALnFwACpXeoUtChxK5svw1nNgQ');
     const guestMessage = await ctx.reply(
       '👋 Ваш доступ ограничен. Пожалуйста, запросите доступ, чтобы использовать все функции бота.',
       Markup.inlineKeyboard([[{ text: '🔑 Получить доступ', callback_data: 'request_access' }]])
@@ -321,6 +324,15 @@ bot.on('text', async (ctx, next) => {
 
   // Если это не ответ на тикет, передаем управление дальше
   return next();
+});
+
+bot.action('how_to_use', async (ctx) => {
+    await ctx.deleteMessage().catch(() => {});
+    await ctx.replyWithVideo('BAACAgQAAxkBAAIFBGhVAAEhUhghoNydyQZQkxTce4CmSwAC5hcAAqV3qFLpAXYB71SIkDYE');
+    const user = await findUser(ctx.from.id);
+    const isAdmin = user && user.isAdmin;
+    const msg = await ctx.reply('Добро пожаловать!', await keyboards.mainMenu(isAdmin));
+    ctx.session.mainMessage = msg;
 });
 
 bot.catch((err, ctx) => {

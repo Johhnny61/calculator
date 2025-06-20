@@ -15,6 +15,7 @@ async function mainMenu(isAdmin = false) {
     buttons.push([Markup.button.callback('🛠️ Админ панель', 'admin_panel')]);
   }
 
+  buttons.push([Markup.button.callback('Как пользоваться?', 'how_to_use')]);
   buttons.push([Markup.button.callback('🆘 Поддержка', 'support')]);
 
   return Markup.inlineKeyboard(buttons);
