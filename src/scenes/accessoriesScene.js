@@ -27,6 +27,7 @@ async function showAccessoryList(ctx, successMessage = null) {
 }
 
 accessoriesScene.enter(async (ctx) => {
+  logger.info(`Scene Enter: User @${ctx.from.username} (${ctx.from.id}) entered accessoriesScene`);
   const catalogType = ctx.scene.state.catalogType || 'my';
   ctx.scene.state.catalogType = catalogType;
   await showAccessoryList(ctx);
@@ -62,6 +63,7 @@ const accessoriesKeyboard = (accessories, catalogType, isAdmin) => {
 };
 
 accessoriesScene.action('back_to_materials_menu', (ctx) => {
+  logger.info(`Клик "Назад": Пользователь @${ctx.from.username} (${ctx.from.id}) из accessoriesScene в materialsScene`);
   ctx.scene.enter('materialsScene');
 });
 

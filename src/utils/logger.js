@@ -23,21 +23,21 @@ function writeLogToFile(level, message, context = {}) {
 const logger = {
   info: (message, context = {}) => {
     console.log(`INFO: ${message}`, context);
-    writeLogToFile('INFO', message, context);
+    // writeLogToFile('INFO', message, context);
   },
   warn: (message, context = {}) => {
     console.warn(`WARN: ${message}`, context);
-    writeLogToFile('WARN', message, context);
+    // writeLogToFile('WARN', message, context);
   },
   error: (message, error = {}, context = {}) => {
     console.error(`ERROR: ${message}`, error, context);
-    writeLogToFile('ERROR', message, { error: error.message || error.toString(), stack: error.stack, ...context });
+    // writeLogToFile('ERROR', message, { error: error.message || error.toString(), stack: error.stack, ...context });
   },
   // Для отслеживания кликов и событий
   event: (userId, eventType, eventData = {}) => {
     const message = `User ${userId} triggered event: ${eventType}`;
     console.log(`EVENT: ${message}`, eventData);
-    writeLogToFile('EVENT', message, { userId, eventType, ...eventData });
+    // writeLogToFile('EVENT', message, { userId, eventType, ...eventData });
   }
 };
 

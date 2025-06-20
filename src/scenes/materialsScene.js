@@ -2,10 +2,12 @@ const { Scenes } = require('telegraf');
 const keyboards = require('../keyboards/keyboards');
 const helpers = require('../utils/helpers');
 const { findUser } = require('../utils/userManagement');
+const logger = require('../utils/logger');
 
 const materialsScene = new Scenes.BaseScene('materialsScene');
 
 materialsScene.enter(async (ctx) => {
+  logger.info(`Scene Enter: User @${ctx.from.username} (${ctx.from.id}) entered materialsScene`);
   await helpers.safeEdit(ctx, 'Выберите, с каким каталогом хотите работать:', keyboards.materialsMenu());
 });
 
@@ -23,6 +25,7 @@ materialsScene.action('manage_global_accessories', (ctx) => {
 });
 
 materialsScene.action('back_to_main_menu', async (ctx) => {
+  logger.info(`Клик "Назад в главное меню": Пользователь @${ctx.from.username} (${ctx.from.id}) из materialsScene`);
   await ctx.answerCbQuery();
   await ctx.scene.leave();
   

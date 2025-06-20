@@ -36,6 +36,7 @@ const getAdminMenuKeyboard = () => Markup.inlineKeyboard([
 ]);
 
 adminScene.enter(async (ctx) => {
+  logger.info(`Scene Enter: User @${ctx.from.username} (${ctx.from.id}) entered adminScene`);
   if (ctx.scene.state.lastValidationErrorMessageId) {
     try {
       await ctx.telegram.deleteMessage(ctx.chat.id, ctx.scene.state.lastValidationErrorMessageId);
@@ -48,6 +49,7 @@ adminScene.enter(async (ctx) => {
 });
 
 adminScene.action('view_users', async (ctx) => {
+    logger.info(`Admin Action: User @${ctx.from.username} (${ctx.from.id}) view_users`);
     await ctx.answerCbQuery();
     const users = await findAllUsers();
     let userListText = `👥 *Список пользователей:*\n`;
@@ -88,6 +90,7 @@ adminScene.action('view_users', async (ctx) => {
 });
 
 adminScene.action('add_new_user', async (ctx) => {
+  logger.info(`Admin Action: User @${ctx.from.username} (${ctx.from.id}) add_new_user`);
   await ctx.answerCbQuery();
   await safeEdit(ctx, '✏️ Введите ID Telegram пользователя:', keyboards.getBackKeyboard());
   ctx.scene.state.waitingForNewUserId = true;
@@ -95,6 +98,7 @@ adminScene.action('add_new_user', async (ctx) => {
 
 adminScene.action(/^edit_type_(.+)$/, async (ctx) => {
   const userIdToEdit = parseInt(ctx.match[1]);
+  logger.info(`Admin Action: User @${ctx.from.username} (${ctx.from.id}) initiated edit_type for user ${userIdToEdit}`);
   await ctx.answerCbQuery();
   ctx.scene.state.editingUserId = userIdToEdit;
   await safeEdit(ctx, `Введите новый тип для пользователя ${userIdToEdit} (например: fabric, customer, supplier):`, keyboards.getBackKeyboard());
@@ -102,12 +106,14 @@ adminScene.action(/^edit_type_(.+)$/, async (ctx) => {
 });
 
 adminScene.action('set_usd_rate', async (ctx) => {
+  logger.info(`Admin Action: User @${ctx.from.username} (${ctx.from.id}) set_usd_rate`);
   await ctx.answerCbQuery();
   await safeEdit(ctx, '💰 Введите актуальный курс USD к KGS (например: 89.50):', keyboards.getBackKeyboard());
   ctx.scene.state.waitingForUsdRate = true;
 });
 
 adminScene.action('broadcast_message', async (ctx) => {
+  logger.info(`Admin Action: User @${ctx.from.username} (${ctx.from.id}) broadcast_message`);
   await ctx.answerCbQuery();
   await safeEdit(ctx, 'Отправьте сообщение для рассылки (текст, фото и т.д.).', keyboards.getBackKeyboard());
   ctx.scene.state.waitingForBroadcastMessage = true;
@@ -115,6 +121,7 @@ adminScene.action('broadcast_message', async (ctx) => {
 
 adminScene.action(/^delete_user_(.+)$/, async (ctx) => {
   const userIdToDelete = parseInt(ctx.match[1]);
+  logger.info(`Admin Action: User @${ctx.from.username} (${ctx.from.id}) initiated delete_user for user ${userIdToDelete}`);
   await ctx.answerCbQuery();
   const success = await deleteUser(userIdToDelete);
   await safeEdit(ctx, success ? `Пользователь ${userIdToDelete} успешно удален.` : `Ошибка при удалении пользователя ${userIdToDelete}.`, getAdminMenuKeyboard());
@@ -126,6 +133,7 @@ adminScene.on('message', async (ctx) => {
     ctx.scene.state.waitingForBroadcastMessage = false;
     const { findAllApprovedUsers } = require('../utils/userManagement');
     const userIds = await findAllApprovedUsers();
+    logger.info(`Admin Action: User @${ctx.from.username} (${ctx.from.id}) starts broadcast to ${userIds.length} users.`);
 
     if (!userIds || userIds.length === 0) {
       await safeEdit(ctx, 'Нет одобренных пользователей (кроме админов) для рассылки.', getAdminMenuKeyboard());
@@ -169,6 +177,7 @@ adminScene.on('message', async (ctx) => {
   if (ctx.scene.state.waitingForType && ctx.scene.state.editingUserId) {
     const newType = text.toLowerCase();
     const userId = ctx.scene.state.editingUserId;
+    logger.info(`Admin Input: User @${ctx.from.username} (${ctx.from.id}) is changing type for user ${userId} to "${newType}"`);
     
     // Используем updateUserApproval, так как она уже обновляет source
     const success = await updateUserApproval(userId, true, newType, ctx.from.id);
@@ -192,6 +201,7 @@ adminScene.on('message', async (ctx) => {
   // Другие текстовые обработчики (добавление юзера, курс и т.д.)
   else if (ctx.scene.state.waitingForNewUserId) {
     const newUserId = parseInt(text);
+    logger.info(`Admin Input: User @${ctx.from.username} (${ctx.from.id}) entered new user ID: ${text}`);
     if (isNaN(newUserId) || newUserId <= 0) {
       await ctx.deleteMessage();
       const errorMsg = await ctx.reply('⚠️ Неверный формат ID.', keyboards.getBackKeyboard());
@@ -206,6 +216,7 @@ adminScene.on('message', async (ctx) => {
   else if (ctx.scene.state.waitingForNewUserName) {
     const name = text;
     const newUserId = ctx.scene.state.newUserId;
+    logger.info(`Admin Input: User @${ctx.from.username} (${ctx.from.id}) entered new user name: "${name}" for ID ${newUserId}`);
 
     if (!newUserId) {
         await ctx.deleteMessage();
@@ -233,6 +244,7 @@ adminScene.on('message', async (ctx) => {
   }
   else if (ctx.scene.state.waitingForUsdRate) {
     const rate = parseFloat(text.replace(',', '.'));
+    logger.info(`Admin Input: User @${ctx.from.username} (${ctx.from.id}) entered new USD rate: ${text}`);
     if (isNaN(rate) || rate <= 0) {
         await ctx.deleteMessage();
         const errorMsg = await ctx.reply('⚠️ Неверный формат курса.', keyboards.getBackKeyboard());
@@ -254,18 +266,21 @@ adminScene.on('message', async (ctx) => {
 
 
 adminScene.action('back_action', async (ctx) => {
+  logger.info(`Клик "Назад": Пользователь @${ctx.from.username} (${ctx.from.id}) в adminScene. Сброс состояний.`);
   await ctx.answerCbQuery();
   // Сбрасываем все состояния ожидания
   ctx.scene.state.waitingForType = false;
   ctx.scene.state.waitingForNewUserId = false;
   ctx.scene.state.waitingForNewUserName = false;
-  // ... и другие ...
+  ctx.scene.state.waitingForUsdRate = false;
+  ctx.scene.state.waitingForBroadcastMessage = false;
   ctx.scene.state.editingUserId = undefined;
 
   await safeEdit(ctx, '🛠️ Админ панель:', getAdminMenuKeyboard());
 });
 
 adminScene.action('to_menu', async (ctx) => {
+  logger.info(`Клик "В главное меню": Пользователь @${ctx.from.username} (${ctx.from.id}) из adminScene`);
   await ctx.answerCbQuery();
   await ctx.scene.leave();
   // safeEdit из хелперов сам позаботится о сообщении

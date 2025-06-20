@@ -12,7 +12,6 @@ const helpers = {
           logger.error('Fetched USD rate from DB is invalid or zero.', res.rows[0].rate);
           return 1;
         }
-        logger.info(`Fetched USD to KGS rate from DB: ${usdRate}`);
         return usdRate;
       } else {
         logger.warn('No USD to KGS rate found in DB. Returning default 1.');
@@ -27,7 +26,6 @@ const helpers = {
   setUsdToKgsRate: async (rate) => {
     try {
       await query('INSERT INTO usd_rate(rate) VALUES($1)', [rate]);
-      logger.info(`USD to KGS rate set to: ${rate}`);
       return true;
     } catch (error) {
       logger.error(`Failed to set USD to KGS rate to ${rate} in DB:`, error);
@@ -72,7 +70,6 @@ const helpers = {
           fab.price
         ]);
       }
-      logger.info('Fabrics saved to DB.');
       return true;
     } catch (error) {
       logger.error('Failed to save fabrics to DB:', error);
@@ -141,7 +138,6 @@ const helpers = {
           acc.price
         ]);
       }
-      logger.info('Accessories saved to DB.');
       return true;
     } catch (error) {
       logger.error('Failed to save accessories to DB:', error);
@@ -224,7 +220,6 @@ const helpers = {
   addFabric: async (name, price, userId) => {
     try {
       const res = await query('INSERT INTO fabrics(name, price, user_id) VALUES($1, $2, $3) RETURNING id', [name, price, userId]);
-      logger.info(`Fabric \"${name}\" added to DB for user ${userId} with ID: ${res.rows[0].id}`);
       return { id: res.rows[0].id, name, price };
     } catch (error) {
       logger.error(`Failed to add fabric \"${name}\" to DB for user ${userId}:`, error);
@@ -235,7 +230,6 @@ const helpers = {
   updateFabric: async (id, name, price, userId) => {
     try {
       await query('UPDATE fabrics SET name = $1, price = $2 WHERE id = $3 AND user_id = $4', [name, price, id, userId]);
-      logger.info(`Fabric with ID ${id} updated in DB for user ${userId}.`);
       return true;
     } catch (error) {
       logger.error(`Failed to update fabric with ID ${id} in DB for user ${userId}:`, error);
@@ -246,7 +240,6 @@ const helpers = {
   deleteFabric: async (id, userId) => {
     try {
       await query('DELETE FROM fabrics WHERE id = $1 AND user_id = $2', [id, userId]);
-      logger.info(`Fabric with ID ${id} deleted from DB for user ${userId}.`);
       return true;
     } catch (error) {
       logger.error(`Failed to delete fabric with ID ${id} from DB for user ${userId}:`, error);
@@ -264,7 +257,6 @@ const helpers = {
       for (const fab of defaultFabrics) {
         await query('INSERT INTO fabrics(name, price, user_id) VALUES($1, $2, $3) ON CONFLICT (name, user_id) DO NOTHING', [fab.name, fab.price, userId]);
       }
-      logger.info(`Fabrics for user ${userId} reset to default.`);
       return true;
     } catch (error) {
       logger.error(`Failed to reset fabrics for user ${userId}:`, error);
@@ -275,7 +267,6 @@ const helpers = {
   addAccessory: async (name, price, userId) => {
     try {
       const res = await query('INSERT INTO accessories(name, price, user_id) VALUES($1, $2, $3) RETURNING id', [name, price, userId]);
-      logger.info(`Accessory \"${name}\" added to DB for user ${userId} with ID: ${res.rows[0].id}`);
       return { id: res.rows[0].id, name, price };
     } catch (error) {
       logger.error(`Failed to add accessory \"${name}\" to DB for user ${userId}:`, error);
@@ -286,7 +277,6 @@ const helpers = {
   updateAccessory: async (id, name, price, userId) => {
     try {
       await query('UPDATE accessories SET name = $1, price = $2 WHERE id = $3 AND user_id = $4', [name, price, id, userId]);
-      logger.info(`Accessory with ID ${id} updated in DB for user ${userId}.`);
       return true;
     } catch (error) {
       logger.error(`Failed to update accessory with ID ${id} in DB for user ${userId}:`, error);
@@ -297,7 +287,6 @@ const helpers = {
   deleteAccessory: async (id, userId) => {
     try {
       await query('DELETE FROM accessories WHERE id = $1 AND user_id = $2', [id, userId]);
-      logger.info(`Accessory with ID ${id} deleted from DB for user ${userId}.`);
       return true;
     } catch (error) {
       logger.error(`Failed to delete accessory with ID ${id} from DB for user ${userId}:`, error);
@@ -312,7 +301,6 @@ const helpers = {
       for (const acc of defaultAccessories) {
         await query('INSERT INTO accessories(name, price, user_id) VALUES($1, $2, $3)', [acc.name, acc.price, userId]);
       }
-      logger.info(`Accessories for user ${userId} have been reset to default.`);
       return true;
     } catch (error) {
       logger.error(`Failed to reset accessories for user ${userId}:`, error);

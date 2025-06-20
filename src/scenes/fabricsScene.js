@@ -27,6 +27,7 @@ async function showFabricList(ctx, successMessage = null) {
 }
 
 fabricsScene.enter(async (ctx) => {
+  logger.info(`Scene Enter: User @${ctx.from.username} (${ctx.from.id}) entered fabricsScene`);
   const catalogType = ctx.scene.state.catalogType || 'my';
   ctx.scene.state.catalogType = catalogType;
   await showFabricList(ctx);
@@ -62,6 +63,7 @@ const fabricsKeyboard = (fabrics, catalogType, isAdmin) => {
 };
 
 fabricsScene.action('back_to_materials_menu', (ctx) => {
+  logger.info(`Клик "Назад": Пользователь @${ctx.from.username} (${ctx.from.id}) из fabricsScene в materialsScene`);
   ctx.scene.enter('materialsScene');
 });
 

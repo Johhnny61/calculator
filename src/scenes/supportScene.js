@@ -9,6 +9,7 @@ const ADMIN_ID = parseInt(process.env.ADMIN_ID);
 const supportScene = new Scenes.BaseScene('supportScene');
 
 supportScene.enter(async (ctx) => {
+  logger.info(`Scene Enter: User @${ctx.from.username} (${ctx.from.id}) entered supportScene`);
   ctx.scene.state.ticket = {};
   await helpers.safeEdit(ctx, 
     'Пожалуйста, прикрепите ОДНО фото (скриншот), иллюстрирующее проблему.',
@@ -76,6 +77,7 @@ supportScene.on('text', async (ctx) => {
 });
 
 supportScene.action('back_to_main_menu', async (ctx) => {
+  logger.info(`Клик "Назад в главное меню": Пользователь @${ctx.from.username} (${ctx.from.id}) из supportScene`);
   await ctx.answerCbQuery();
   await ctx.scene.leave();
   const user = await findUser(ctx.from.id);

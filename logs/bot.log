@@ -1346,3 +1346,8 @@
 {"timestamp":"2025-06-20T06:49:35.443Z","level":"INFO","message":"Имя файла: IMG_1636.MOV","context":{}}
 {"timestamp":"2025-06-20T06:49:35.443Z","level":"INFO","message":"FILE_ID: BAACAgQAAxkBAAIGsWhVBH5Kc_reYgMpOXhT2qMQAy4tAALmFwACpXeoUnoiaUwBJw7xNgQ","context":{}}
 {"timestamp":"2025-06-20T06:49:35.443Z","level":"INFO","message":"---------------------------------","context":{}}
+{"timestamp":"2025-06-20T07:06:58.084Z","level":"INFO","message":"Загруженный ADMIN_ID:","context":1382485635}
+{"timestamp":"2025-06-20T07:07:05.189Z","level":"INFO","message":"Клик: Пользователь @mythical_god (1382485635) нажал кнопку \"admin_panel\"","context":{}}
+{"timestamp":"2025-06-20T07:07:25.904Z","level":"INFO","message":"Клик: Пользователь @mythical_god (1382485635) нажал кнопку \"my_catalogs\"","context":{}}
+{"timestamp":"2025-06-20T07:07:35.805Z","level":"INFO","message":"Клик: Пользователь @mythical_god (1382485635) нажал кнопку \"go_calc\"","context":{}}
+{"timestamp":"2025-06-20T07:10:46.126Z","level":"INFO","message":"Клик: Пользователь @mythical_god (1382485635) нажал кнопку \"admin_panel\"","context":{}}

@@ -48,7 +48,7 @@ async function addUser(user) {
       user.isApproved || false,
       user.photo_file_id || null
     ]);
-    logger.info(`User ${user.id} added/updated in DB.`);
+    // logger.info(`User ${user.id} added/updated in DB.`);
     return true;
   } catch (error) {
     logger.error(`Error adding/updating user ${user.id} to DB:`, error);
@@ -87,7 +87,7 @@ async function findUser(userId) {
 async function deleteUser(userId) {
   try {
     await query('DELETE FROM users WHERE id = $1', [userId]);
-    logger.info(`User ${userId} deleted from DB.`);
+    // logger.info(`User ${userId} deleted from DB.`);
     return true;
   } catch (error) {
     logger.error(`Error deleting user ${userId} from DB:`, error);
@@ -130,7 +130,7 @@ async function updateUserApproval(userId, isApproved, source, addedBy, isAdmin =
           updated_at = CURRENT_TIMESTAMP
       WHERE id = $4
     `, [isApproved, source, addedBy, userId, isAdmin]);
-    logger.info(`User ${userId} approval status set to ${isApproved} with source ${source}.`);
+    // logger.info(`User ${userId} approval status set to ${isApproved} with source ${source}.`);
     return true;
   } catch (error) {
     logger.error(`Error updating user ${userId} approval status:`, error);
@@ -148,7 +148,7 @@ async function denyUserRequest(userId) {
           updated_at = CURRENT_TIMESTAMP
       WHERE id = $1
     `, [userId]);
-    logger.info(`User ${userId} request denied.`);
+    // logger.info(`User ${userId} request denied.`);
     return true;
   } catch (error) {
     logger.error(`Error denying user ${userId} request:`, error);

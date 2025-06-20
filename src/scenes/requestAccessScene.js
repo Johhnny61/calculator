@@ -36,6 +36,7 @@ async function safeEdit(ctx, text, extra) {
 }
 
 requestAccessScene.enter(async (ctx) => {
+  logger.info(`Scene Enter: User @${ctx.from.username} (${ctx.from.id}) entered requestAccessScene`);
   // Удаляем предыдущее сообщение об ошибке валидации, если оно было
   if (ctx.scene.state.lastValidationErrorMessageId) {
     try {
@@ -196,6 +197,7 @@ requestAccessScene.on('contact', async (ctx) => {
 
 // Обработчик для универсальной кнопки "Назад"
 requestAccessScene.action('back_action', async (ctx) => {
+  logger.info(`Клик "Назад": Пользователь @${ctx.from.username} (${ctx.from.id}) в requestAccessScene`);
   await ctx.answerCbQuery();
   if (ctx.scene.state.waitingForSource) {
     // Из "Откуда вы узнали о нас?" -> "Поделитесь номером телефона"
@@ -228,6 +230,7 @@ requestAccessScene.action('back_action', async (ctx) => {
 });
 
 requestAccessScene.action('to_menu', async (ctx) => {
+  logger.info(`Клик "В главное меню": Пользователь @${ctx.from.username} (${ctx.from.id}) из requestAccessScene`);
   await ctx.answerCbQuery();
   // Удаляем сообщение сцены запроса доступа
   if (ctx.scene.state.mainMessage && ctx.scene.state.mainMessage.message_id) {

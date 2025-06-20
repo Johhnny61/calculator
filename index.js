@@ -32,6 +32,36 @@ const stage = new Scenes.Stage([
 bot.use(session());
 bot.use(stage.middleware());
 
+// Middleware для логирования всех кликов по кнопкам
+bot.on('callback_query', async (ctx, next) => {
+  const userId = ctx.from.id;
+  const username = ctx.from.username || 'N/A';
+  const callbackData = ctx.callbackQuery.data;
+  
+  logger.info(`Клик: Пользователь @${username} (${userId}) нажал кнопку "${callbackData}"`);
+  
+  // Передаем управление дальше, чтобы сработали другие обработчики
+  return next();
+});
+
+// Middleware для логирования всех входящих сообщений
+bot.on('message', async (ctx, next) => {
+  const userId = ctx.from.id;
+  const username = ctx.from.username || 'N/A';
+  let messageType = 'unknown';
+
+  if (ctx.message.text) messageType = 'text';
+  else if (ctx.message.photo) messageType = 'photo';
+  else if (ctx.message.video) messageType = 'video';
+  else if (ctx.message.document) messageType = 'document';
+  else if (ctx.message.sticker) messageType = 'sticker';
+  else if (ctx.message.contact) messageType = 'contact';
+  
+  logger.info(`Сообщение: Пользователь @${username} (${userId}) отправил ${messageType}`);
+
+  return next();
+});
+
 // Глобальный middleware для контроля доступа
 bot.use(async (ctx, next) => {
   const userId = ctx.from.id;
@@ -113,6 +143,7 @@ bot.use(async (ctx, next) => {
 
 // Главное меню
 bot.start(async (ctx) => {
+  logger.info(`Команда /start: Пользователь @${ctx.from.username} (${ctx.from.id})`);
   const userId = ctx.from.id;
   let user = await findUser(userId);
 
@@ -185,19 +216,19 @@ bot.action('admin_panel', async (ctx) => {
 
 // --- ВРЕМЕННЫЙ ИНСТРУМЕНТ ДЛЯ ПОЛУЧЕНИЯ FILE_ID ---
 // Просто отправьте боту видео, и он вернет его file_id.
-bot.on('video', async (ctx) => {
-    const video = ctx.message.video;
-    logger.info(`--- ПОЛУЧЕН FILE_ID ДЛЯ ВИДЕО ---`);
-    logger.info(`Имя файла: ${video.file_name || 'N/A'}`);
-    logger.info(`FILE_ID: ${video.file_id}`);
-    logger.info(`---------------------------------`);
+// bot.on('video', async (ctx) => {
+//     const video = ctx.message.video;
+//     logger.info(`--- ПОЛУЧЕН FILE_ID ДЛЯ ВИДЕО ---`);
+//     logger.info(`Имя файла: ${video.file_name || 'N/A'}`);
+//     logger.info(`FILE_ID: ${video.file_id}`);
+//     logger.info(`---------------------------------`);
     
-    await ctx.reply(
-        `Видео получено.\nИмя файла: \`${video.file_name || 'N/A'}\`\n\n` +
-        `Вот его ID (нажмите, чтобы скопировать):\n\`${video.file_id}\``,
-        { parse_mode: 'Markdown' }
-    );
-});
+//     await ctx.reply(
+//         `Видео получено.\nИмя файла: \`${video.file_name || 'N/A'}\`\n\n` +
+//         `Вот его ID (нажмите, чтобы скопировать):\n\`${video.file_id}\``,
+//         { parse_mode: 'Markdown' }
+//     );
+// });
 // --- КОНЕЦ ВРЕМЕННОГО ИНСТРУМЕНТА ---
 
 bot.action('request_access', async (ctx) => {
