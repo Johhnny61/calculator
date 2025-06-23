@@ -51,8 +51,16 @@ async function generatePdf(products, outputPath, telegram, user) {
 
   if (logoImage) {
     // Размещаем логотип по центру
-    doc.image(logoImage, pageCenterX - 40, topY, { width: 80, align: 'center' });
-    topY += 100; // Увеличиваем отступ после логотипа, чтобы было место
+    const logoSize = 80; // Размер логотипа (ширина и высота)
+    const logoX = pageCenterX - (logoSize / 2);
+    const logoY = topY;
+
+    doc.save(); // Сохраняем текущее состояние документа
+    doc.circle(logoX + logoSize / 2, logoY + logoSize / 2, logoSize / 2).clip(); // Обрезаем по кругу
+    doc.image(logoImage, logoX, logoY, { width: logoSize, height: logoSize, fit: [logoSize, logoSize] });
+    doc.restore(); // Восстанавливаем состояние документа, чтобы дальнейшие элементы не были обрезаны
+    
+    topY += logoSize + 20; // Увеличиваем отступ после логотипа
   }
 
   
@@ -135,7 +143,8 @@ async function generatePdf(products, outputPath, telegram, user) {
     };
     
     drawSection('Материалы', () => {
-        doc.text(`Ткань: ${product.fabric.name} (${product.fabricAmount} м)`);
+        doc.text(`Ткань:`);
+        doc.text(`${product.fabric.name} (${product.fabricAmount} м)`, { indent: 20 });
         doc.text(`Цена за метр: ${product.fabric.price} $`, { indent: 20 });
         doc.text(`Стоимость ткани: ${fabricCost} сом`, { indent: 20 });
         if (product.accessories.length > 0) {
