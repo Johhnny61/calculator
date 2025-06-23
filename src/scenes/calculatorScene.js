@@ -102,7 +102,7 @@ calculatorScene.on('text', async (ctx) => {
       ctx.scene.state.product.sewingCost = cost;
       logger.info(`Calculator Input: User @${ctx.from.username} (${ctx.from.id}) entered sewing cost: ${cost}`);
       await ctx.deleteMessage();
-      await helpers.safeEdit(ctx, 'Введите маржу в процентах или в сомах:', keyboards.getBackKeyboard());
+      await helpers.safeEdit(ctx, 'Введите маржу в процентах или в сомах(например: 20% или 120):', keyboards.getBackKeyboard());
       ctx.scene.state.waitingForSewingCost = false;
       ctx.scene.state.waitingForMargin = true;
     } catch (e) {

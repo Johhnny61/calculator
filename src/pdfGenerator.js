@@ -97,21 +97,30 @@ async function generatePdf(products, outputPath, telegram, user) {
     const accessoryCost = product.accessories.reduce((sum, acc) => sum + (acc.qty * acc.price), 0);
     const sewingCost = product.sewingCost || 0;
     const extraCosts = product.extraCosts || 0;
-    let totalBeforeMargin = fabricCost + accessoryCost + sewingCost;
-
-    let marginText = '';
-    let total = totalBeforeMargin;
-    if (product.marginType === 'percentage') {
-      total = total * (1 + product.marginValue / 100);
-      marginText = `${product.marginValue}%`;
-    } else if (product.marginType === 'som') {
-      total = total + product.marginValue;
-      marginText = `${product.marginValue} сом`;
-    }
     
-    // Добавляем доп. расходы после расчета маржи
-    total += extraCosts;
+    // 1. Себестоимость материалов + пошив
+    const costOfGoodsAndLabor = fabricCost + accessoryCost + sewingCost;
 
+    let productionCostsDisplay = '';
+    let productionCostsAmount = 0;
+    
+    // 2. Расчет Производственных расходов (наценки) ТОЛЬКО на себестоимость
+    let subtotalAfterProductionCosts = costOfGoodsAndLabor; // Изначально это себестоимость
+
+    if (product.marginType === 'percentage') {
+      productionCostsAmount = costOfGoodsAndLabor * (product.marginValue / 100); // Наценка только на себестоимость
+      subtotalAfterProductionCosts = costOfGoodsAndLabor + productionCostsAmount;
+      productionCostsDisplay = `${Math.round(productionCostsAmount)} сом`;
+    } else if (product.marginType === 'som') {
+      productionCostsAmount = product.marginValue; // Наценка только на себестоимость
+      subtotalAfterProductionCosts = costOfGoodsAndLabor + productionCostsAmount;
+      productionCostsDisplay = `${product.marginValue} сом`;
+    }
+
+    // 3. Финальная сумма (после наценки, затем добавляем доп. расходы)
+    const finalTotal = subtotalAfterProductionCosts + extraCosts; 
+
+    
     // --- Отрисовка PDF ---
     doc.font('DejaVuSans-Bold').fontSize(16).fillColor(accentColor).text(`Изделие: "${product.name}"`);
     doc.font('DejaVuSans').fontSize(12).fillColor(lightText).text(`${product.category} > ${product.subcategory}`);
@@ -127,7 +136,7 @@ async function generatePdf(products, outputPath, telegram, user) {
     
     drawSection('Материалы', () => {
         doc.text(`Ткань: ${product.fabric.name} (${product.fabricAmount} м)`);
-        doc.text(`Цена за метр: ${product.fabric.price} USD`, { indent: 20 });
+        doc.text(`Цена за метр: ${product.fabric.price} $`, { indent: 20 });
         doc.text(`Стоимость ткани: ${fabricCost} сом`, { indent: 20 });
         if (product.accessories.length > 0) {
             doc.text(`Фурнитура:`);
@@ -142,19 +151,21 @@ async function generatePdf(products, outputPath, telegram, user) {
 
     drawSection('Работа', () => {
         doc.text(`Стоимость пошива: ${sewingCost} сом`);
-        doc.text(`Производственные расходы: ${marginText}`);
+        if (productionCostsAmount > 0) { // Проверка на случай 0% или 0 сом
+          doc.text(`Производственные расходы: ${productionCostsDisplay}`);
+        }
     });
 
     drawSection('Итоги', () => {
-        doc.text(`Себестоимость (материалы + работа): ${totalBeforeMargin} сом`);
+        doc.text(`Себестоимость (материалы + работа): ${Math.round(subtotalAfterProductionCosts)} сом`);
         
-        if (extraCosts > 0) {
+        if (extraCosts > 0) { // Доп. расходы всегда последними
           doc.text(`Дополнительные расходы: ${extraCosts} сом`);
         }
     });
 
     doc.font('DejaVuSans-Bold').fontSize(16).fillColor(accentColor)
-       .text(`ИТОГО: ${Math.round(total)} сом`, { align: 'right' });
+       .text(`ИТОГО: ${Math.round(finalTotal)} сом`, { align: 'right' });
   }
 
   // --- Подвал ---
