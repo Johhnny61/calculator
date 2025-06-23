@@ -142,11 +142,12 @@ async function generatePdf(products, outputPath, telegram, user) {
 
     drawSection('Работа', () => {
         doc.text(`Стоимость пошива: ${sewingCost} сом`);
+        doc.text(`Производственные расходы: ${marginText}`);
     });
 
     drawSection('Итоги', () => {
         doc.text(`Себестоимость (материалы + работа): ${totalBeforeMargin} сом`);
-        doc.text(`Маржа: ${marginText}`);
+        
         if (extraCosts > 0) {
           doc.text(`Дополнительные расходы: ${extraCosts} сом`);
         }

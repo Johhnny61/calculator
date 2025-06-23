@@ -8,19 +8,12 @@ const logger = require('../utils/logger');
 const helpers = require('../utils/helpers');
 const keyboards = require('../keyboards/keyboards');
 
-const ADMIN_ID = parseInt(process.env.ADMIN_ID);
-
 const calculatorScene = new Scenes.BaseScene('calculatorScene');
 
 calculatorScene.enter(async (ctx) => {
   logger.info(`Scene Enter: User @${ctx.from.username} (${ctx.from.id}) entered calculatorScene`);
-  ctx.session.calc = { _userId: ctx.from.id };
   ctx.scene.state.product = { accessories: [], selectedFabrics: [] };
   
-  const userId = ctx.from.id;
-  const user = await findUser(userId);
-  const isAdmin = user && user.isAdmin;
-
   await helpers.safeEdit(ctx,
     'Введите название заказа (например: Иван худи):',
     keyboards.getBackKeyboard()
@@ -212,10 +205,7 @@ calculatorScene.on('text', async (ctx) => {
       await ctx.scene.leave();
 
       // Отправляем новое, чистое сообщение с главным меню
-      const newMainMenu = await ctx.reply('Расчет завершен! Что делаем дальше?', await keyboards.mainMenu(user && user.isAdmin));
-      
-      // Сохраняем это сообщение как главное для будущих правок
-      ctx.session.mainMessage = newMainMenu;
+      await helpers.safeEdit(ctx, 'Добро пожаловать!', await keyboards.mainMenu(user.isAdmin));
 
     } catch (e) {
       if (e.message.includes('validation')) {
@@ -516,43 +506,5 @@ calculatorScene.action('to_menu', async (ctx) => {
   const user = await findUser(ctx.from.id);
   await helpers.safeEdit(ctx, 'Добро пожаловать!', await keyboards.mainMenu(user.isAdmin));
 });
-
-async function getSummaryText(product, fabricOverride = null, fabricAmountOverride = null) {
-  const fabric = fabricOverride || product.fabric;
-  const fabricAmount = fabricAmountOverride || product.fabricAmount;
-  
-  const usdToKgsRate = await helpers.getUsdToKgsRate();
-
-  const fabricCost = (fabric && !isNaN(fabric.price) && typeof fabricAmount === 'number') 
-    ? Math.round(fabricAmount * fabric.price * usdToKgsRate)
-    : 0;
-
-  const accessoryCost = product.accessories.reduce((sum, acc) => sum + (acc.qty * acc.price), 0);
-  const sewingCost = product.sewingCost || 0;
-  let total = fabricCost + accessoryCost + sewingCost;
-
-  let marginText = '';
-  if (product.marginType === 'percentage') {
-    total = total * (1 + product.marginValue / 100);
-    marginText = `${product.marginValue}%`;
-  } else if (product.marginType === 'som') {
-    total = total + product.marginValue;
-    marginText = `${product.marginValue} сом`;
-  }
-
-  return `*Отчет по заказу "${product.name}"*\n\n` +
-         `*Категория:* ${product.category}\n` +
-         `*Подкатегория:* ${product.subcategory}\n` +
-         `*Ткань:* ${fabric.name} (${fabricAmount} м)\n` +
-         `  Цена ткани: ${fabric.price} USD/м\n` +
-         `  Стоимость ткани: ${fabricCost} сом\n` +
-         `*Фурнитура:*\n` +
-         (product.accessories.length > 0 ? 
-            product.accessories.map(acc => `  - ${acc.name} (${acc.qty} шт) - ${acc.qty * acc.price} сом`).join('\n') : 
-            '  Нет данных') + '\n' +
-         `*Стоимость пошива:* ${sewingCost} сом\n` +
-         `*Маржа:* ${marginText}\n` +
-         `\n*ИТОГО: ${Math.round(total)} сом*`;
-}
 
 module.exports = { calculatorScene };

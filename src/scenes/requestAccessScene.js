@@ -202,7 +202,7 @@ requestAccessScene.action('back_action', async (ctx) => {
   if (ctx.scene.state.waitingForSource) {
     // Из "Откуда вы узнали о нас?" -> "Поделитесь номером телефона"
     const newMsg = await ctx.reply(
-      '📱 Пожалуйста, поделитесь своим номером телефона (кнопкой или текстом):',
+      '📱 Пожалуйста, поделитесь своим номером телефона (кнопкой снизу):',
       Markup.keyboard([[{ text: 'Поделиться номером телефона', request_contact: true }]])
         .resize()
         .oneTime()
