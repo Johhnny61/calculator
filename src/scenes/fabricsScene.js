@@ -51,9 +51,6 @@ const fabricsKeyboard = (fabrics, catalogType, isAdmin) => {
   if (catalogType === 'my' || isAdmin) {
     const managementButtons = [];
     managementButtons.push(Markup.button.callback('➕ Добавить', 'add_fabric'));
-    if (catalogType === 'my') {
-      managementButtons.push(Markup.button.callback('🔄 Сбросить', 'reset_fabrics'));
-    }
     rows.push(managementButtons);
   }
 
@@ -204,20 +201,6 @@ fabricsScene.on('text', async (ctx) => {
   } else {
     await showFabricList(ctx, 'Пожалуйста, используйте кнопки.');
   }
-});
-
-fabricsScene.action('reset_fabrics', async (ctx) => {
-  const userId = ctx.from.id;
-  await ctx.answerCbQuery('Сброс цен на ткани...');
-  const success = await resetFabricsToDefault(userId);
-
-  if (success) {
-    await ctx.answerCbQuery('Цены на ткани сброшены до стандартных!', true);
-  } else {
-    await ctx.answerCbQuery('Ошибка при сбросе цен на ткани.', true);
-  }
-
-  await showFabricList(ctx);
 });
 
 fabricsScene.on('message', async (ctx) => {

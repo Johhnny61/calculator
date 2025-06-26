@@ -23,6 +23,12 @@ materialsScene.action('manage_my_accessories', (ctx) => {
 materialsScene.action('manage_global_accessories', (ctx) => {
   ctx.scene.enter('accessoriesScene', { catalogType: 'global', mainMessage: ctx.session.mainMessage });
 });
+materialsScene.action('manage_my_categories', (ctx) => {
+  ctx.scene.enter('categoriesScene', { catalogType: 'my', mainMessage: ctx.session.mainMessage });
+});
+materialsScene.action('manage_global_categories', (ctx) => {
+  ctx.scene.enter('categoriesScene', { catalogType: 'global', mainMessage: ctx.session.mainMessage });
+});
 
 materialsScene.action('back_to_main_menu', async (ctx) => {
   logger.info(`Клик "Назад в главное меню": Пользователь @${ctx.from.username} (${ctx.from.id}) из materialsScene`);

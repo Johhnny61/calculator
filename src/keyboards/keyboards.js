@@ -33,13 +33,23 @@ function profileMenu() {
   ]);
 }
 
-const getCalculatorCatalogChoiceKeyboard = (materialType) => {
+function getCalculatorCatalogChoiceKeyboard(materialType) {
   return Markup.inlineKeyboard([
     [
       Markup.button.callback('Мой каталог', `calc_catalog_my_${materialType}`),
       Markup.button.callback('Общий каталог', `calc_catalog_global_${materialType}`),
     ],
     [Markup.button.callback('⬅️ Назад', `back_to_subcat`)] // Возврат к выбору подкатегории
+  ]);
+}
+
+function getCalculatorCategoryCatalogChoiceKeyboard() {
+  return Markup.inlineKeyboard([
+    [
+      Markup.button.callback('Мой каталог', 'calc_catalog_my_category'),
+      Markup.button.callback('Общий каталог', 'calc_catalog_global_category'),
+    ],
+    [Markup.button.callback('⬅️ Назад', 'back_action')] // Возврат к описанию/характеристикам
   ]);
 }
 
@@ -50,9 +60,9 @@ function getBackKeyboard() {
 }
 
 // Функция для категорий
-async function categories() {
+async function categories(userId, catalogType) {
   try {
-    const cats = await helpers.loadCategoriesData(); // Использование асинхронной функции
+    const cats = await helpers.loadCategoriesData(userId, catalogType); // Использование асинхронной функции с userId и catalogType
     const categoryButtons = cats
       .filter(cat => cat.name && cat.name.trim() !== '') // Добавляем проверку на пустые/некорректные имена
       .map(cat => Markup.button.callback(cat.name, `cat_${cat.name}`));
@@ -65,7 +75,7 @@ async function categories() {
 
     return Markup.inlineKeyboard([
       ...rows,
-      [Markup.button.callback('⬅️ Назад', 'back_action')],
+      [Markup.button.callback('⬅️ Назад', 'back_to_category_catalog_choice')], // Изменено на возврат к выбору каталога категорий
       [Markup.button.callback('🏠 Главное меню', 'to_menu')]
     ]);
   } catch (error) {
@@ -75,9 +85,9 @@ async function categories() {
 }
 
 // Функция для подкатегорий
-async function subcategories(categoryName) {
+async function subcategories(categoryName, userId, catalogType) {
   try {
-    const allCategories = await helpers.loadCategoriesData(); // Использование асинхронной функции
+    const allCategories = await helpers.loadCategoriesData(userId, catalogType); // Использование асинхронной функции с userId и catalogType
     const category = allCategories.find(c => c.name === categoryName);
     if (!category || !category.subcategories) return Markup.inlineKeyboard([]);
 
@@ -93,7 +103,7 @@ async function subcategories(categoryName) {
 
     return Markup.inlineKeyboard([
       ...rows,
-      [Markup.button.callback('⬅️ Назад к категориям', 'back_to_cat')]
+      [Markup.button.callback('⬅️ Назад к категориям', 'back_to_cat')] // Возврат к выбору категорий
     ]);
   } catch (error) {
     logger.error('Error loading subcategories keyboard:', error);
@@ -168,6 +178,10 @@ function materialsMenu() {
       Markup.button.callback('Моя фурнитура', 'manage_my_accessories'),
       Markup.button.callback('Общая фурнитура', 'manage_global_accessories'),
     ],
+    [
+      Markup.button.callback('Мои категории', 'manage_my_categories'),
+      Markup.button.callback('Общие категории', 'manage_global_categories'),
+    ],
     [Markup.button.callback('◀️ Назад', 'back_to_main_menu')],
   ]);
 }
@@ -177,6 +191,14 @@ async function usdRateManagement(currentRate) {
   // ... existing code ...
 }
 
+function getPhotosKeyboard() {
+  return Markup.inlineKeyboard([
+    [Markup.button.callback('✅ Готово', 'done_adding_photos')],
+    [Markup.button.callback('➡️ Пропустить', 'skip_adding_photos')],
+    [Markup.button.callback('⬅️ Назад', 'back_action')]
+  ]);
+}
+
 module.exports = {
   mainMenu,
   categories,
@@ -184,7 +206,9 @@ module.exports = {
   fabrics,
   accessories,
   getCalculatorCatalogChoiceKeyboard,
+  getCalculatorCategoryCatalogChoiceKeyboard,
   getBackKeyboard,
   profileMenu,
   materialsMenu,
+  getPhotosKeyboard,
 };

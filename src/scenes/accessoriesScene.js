@@ -51,9 +51,6 @@ const accessoriesKeyboard = (accessories, catalogType, isAdmin) => {
   if (catalogType === 'my' || isAdmin) {
     const managementButtons = [];
     managementButtons.push(Markup.button.callback('➕ Добавить', 'add_accessory'));
-    if (catalogType === 'my') {
-      managementButtons.push(Markup.button.callback('🔄 Сбросить', 'reset_accessories'));
-    }
     rows.push(managementButtons);
   }
 
@@ -204,20 +201,6 @@ accessoriesScene.on('text', async (ctx) => {
   } else {
     await showAccessoryList(ctx, 'Пожалуйста, используйте кнопки.');
   }
-});
-
-accessoriesScene.action('reset_accessories', async (ctx) => {
-  const userId = ctx.from.id;
-  await ctx.answerCbQuery('Сброс цен на фурнитуру...');
-  const success = await resetAccessoriesToDefault(userId);
-
-  if (success) {
-    await ctx.answerCbQuery('Цены на фурнитуру сброшены до стандартных!', true);
-  } else {
-    await ctx.answerCbQuery('Ошибка при сбросе цен на фурнитуру.', true);
-  }
-
-  await showAccessoryList(ctx);
 });
 
 accessoriesScene.on('message', async (ctx) => {

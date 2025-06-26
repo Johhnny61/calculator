@@ -77,21 +77,40 @@ const helpers = {
     }
   },
 
-  loadCategoriesData: async () => {
+  loadCategoriesData: async (userId, catalogType = 'all') => {
     try {
-      const categoriesRes = await query('SELECT id, name FROM categories');
-      const subcategoriesRes = await query('SELECT id, name, category_id FROM subcategories');
+      let categoriesQueryText = 'SELECT id, name, user_id FROM categories';
+      let subcategoriesQueryText = 'SELECT id, name, category_id, user_id FROM subcategories';
+      const queryParams = [];
+
+      if (catalogType === 'my') {
+        categoriesQueryText += ' WHERE user_id = $1';
+        subcategoriesQueryText += ' WHERE user_id = $1 OR user_id IS NULL'; // Мои подкатегории и общие
+        queryParams.push(userId);
+      } else if (catalogType === 'global') {
+        categoriesQueryText += ' WHERE user_id IS NULL';
+        subcategoriesQueryText += ' WHERE user_id IS NULL'; // Только общие подкатегории
+      } else { // 'all' - для калькулятора, который должен видеть все
+        categoriesQueryText += ' WHERE user_id = $1 OR user_id IS NULL';
+        subcategoriesQueryText += ' WHERE user_id = $1 OR user_id IS NULL';
+        queryParams.push(userId);
+      }
+
+      const categoriesRes = await query(categoriesQueryText, queryParams);
+      const subcategoriesRes = await query(subcategoriesQueryText, queryParams);
 
       return categoriesRes.rows.map(catRow => {
         const subcategories = subcategoriesRes.rows
           .filter(subcatRow => subcatRow.category_id === catRow.id && String(subcatRow.name || '').trim() !== '')
           .map(subcatRow => ({
             id: subcatRow.id,
-            name: String(subcatRow.name)
+            name: String(subcatRow.name),
+            user_id: subcatRow.user_id,
           }));
         return {
           id: catRow.id,
           name: String(catRow.name),
+          user_id: catRow.user_id,
           subcategories: subcategories
         };
       }).filter(cat => String(cat.name || '').trim() !== '');
@@ -247,29 +266,12 @@ const helpers = {
     }
   },
 
-  resetFabricsToDefault: async (userId) => {
-    try {
-      await query('DELETE FROM fabrics WHERE user_id = $1', [userId]);
-
-      const globalFabricsRes = await query('SELECT name, price FROM fabrics WHERE user_id IS NULL');
-      const defaultFabrics = globalFabricsRes.rows;
-
-      for (const fab of defaultFabrics) {
-        await query('INSERT INTO fabrics(name, price, user_id) VALUES($1, $2, $3) ON CONFLICT (name, user_id) DO NOTHING', [fab.name, fab.price, userId]);
-      }
-      return true;
-    } catch (error) {
-      logger.error(`Failed to reset fabrics for user ${userId}:`, error);
-      return false;
-    }
-  },
-
   addAccessory: async (name, price, userId) => {
     try {
       const res = await query('INSERT INTO accessories(name, price, user_id) VALUES($1, $2, $3) RETURNING id', [name, price, userId]);
       return { id: res.rows[0].id, name, price };
     } catch (error) {
-      logger.error(`Failed to add accessory \"${name}\" to DB for user ${userId}:`, error);
+      logger.error(`Failed to add accessory "${name}" to DB for user ${userId}:`, error);
       return null;
     }
   },
@@ -294,16 +296,58 @@ const helpers = {
     }
   },
 
-  resetAccessoriesToDefault: async (userId) => {
+  // --- Категории и подкатегории ---
+  addCategory: async (name, userId) => {
     try {
-      await query('DELETE FROM accessories WHERE user_id = $1', [userId]);
-      const defaultAccessories = require('../../data/default_accessories.json');
-      for (const acc of defaultAccessories) {
-        await query('INSERT INTO accessories(name, price, user_id) VALUES($1, $2, $3)', [acc.name, acc.price, userId]);
-      }
+      const res = await query('INSERT INTO categories(name, user_id) VALUES($1, $2) RETURNING id', [name, userId]);
+      return { id: res.rows[0].id, name };
+    } catch (error) {
+      logger.error(`Failed to add category "${name}" to DB for user ${userId}:`, error);
+      return null;
+    }
+  },
+  updateCategory: async (id, name, userId) => {
+    try {
+      await query('UPDATE categories SET name = $1 WHERE id = $2 AND user_id = $3', [name, id, userId]);
       return true;
     } catch (error) {
-      logger.error(`Failed to reset accessories for user ${userId}:`, error);
+      logger.error(`Failed to update category with ID ${id} in DB for user ${userId}:`, error);
+      return false;
+    }
+  },
+  deleteCategory: async (id, userId) => {
+    try {
+      await query('DELETE FROM categories WHERE id = $1 AND user_id = $2', [id, userId]);
+      return true;
+    } catch (error) {
+      logger.error(`Failed to delete category with ID ${id} from DB for user ${userId}:`, error);
+      return false;
+    }
+  },
+  addSubcategory: async (name, categoryId, userId) => {
+    try {
+      const res = await query('INSERT INTO subcategories(name, category_id, user_id) VALUES($1, $2, $3) RETURNING id', [name, categoryId, userId]);
+      return { id: res.rows[0].id, name };
+    } catch (error) {
+      logger.error(`Failed to add subcategory "${name}" to DB for user ${userId}:`, error);
+      return null;
+    }
+  },
+  updateSubcategory: async (id, name, userId) => {
+    try {
+      await query('UPDATE subcategories SET name = $1 WHERE id = $2 AND user_id = $3', [name, id, userId]);
+      return true;
+    } catch (error) {
+      logger.error(`Failed to update subcategory with ID ${id} in DB for user ${userId}:`, error);
+      return false;
+    }
+  },
+  deleteSubcategory: async (id, userId) => {
+    try {
+      await query('DELETE FROM subcategories WHERE id = $1 AND user_id = $2', [id, userId]);
+      return true;
+    } catch (error) {
+      logger.error(`Failed to delete subcategory with ID ${id} from DB for user ${userId}:`, error);
       return false;
     }
   },

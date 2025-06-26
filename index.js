@@ -8,6 +8,7 @@ const { adminScene } = require('./src/scenes/adminScene');
 const { profileScene } = require('./src/scenes/profileScene');
 const { materialsScene } = require('./src/scenes/materialsScene');
 const { supportScene } = require('./src/scenes/supportScene');
+const { categoriesScene } = require('./src/scenes/categoriesScene');
 const { findUser, addUser } = require('./src/utils/userManagement');
 const keyboards = require('./src/keyboards/keyboards');
 const logger = require('./src/utils/logger');
@@ -27,6 +28,7 @@ const stage = new Scenes.Stage([
   profileScene,
   materialsScene,
   supportScene,
+  categoriesScene,
 ]);
 
 bot.use(session());
