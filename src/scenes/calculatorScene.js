@@ -58,7 +58,7 @@ calculatorScene.on('text', async (ctx) => {
     ctx.scene.state.product.customerName = customerName;
     logger.info(`Calculator Input: User @${ctx.from.username} (${ctx.from.id}) entered customer name: "${customerName}"`);
     await ctx.deleteMessage();
-    await helpers.safeEdit(ctx, 'Отправьте пожалуйста фотографии образца (до 10 фото).', keyboards.getPhotosKeyboard());
+    await helpers.safeEdit(ctx, 'Отправьте пожалуйста фотографии образца (до 2 фото).', keyboards.getPhotosKeyboard());
     ctx.scene.state.waitingForCustomerName = false;
     ctx.scene.state.waitingForPhotos = true;
     ctx.scene.state.product.photos = [];
@@ -299,13 +299,13 @@ calculatorScene.on('photo', async (ctx) => {
     if (!ctx.scene.state.product.photos) {
       ctx.scene.state.product.photos = [];
     }
-    if (ctx.scene.state.product.photos.length < 10) {
+    if (ctx.scene.state.product.photos.length < 2) {
       ctx.scene.state.product.photos.push(photoId);
       logger.info(`Calculator Input: User @${ctx.from.username} (${ctx.from.id}) added photo: ${photoId}`);
-      const newMsg = await helpers.safeEdit(ctx, `Фотография добавлена. Всего ${ctx.scene.state.product.photos.length} из 10.`, keyboards.getPhotosKeyboard());
+      const newMsg = await helpers.safeEdit(ctx, `Фотография добавлена. Всего ${ctx.scene.state.product.photos.length} из 2.`, keyboards.getPhotosKeyboard());
       ctx.scene.state.mainMessage = newMsg; // Обновляем ссылку на главное сообщение
     } else {
-      const newMsg = await helpers.safeEdit(ctx, 'Вы достигли лимита в 10 фотографий.', keyboards.getPhotosKeyboard());
+      const newMsg = await helpers.safeEdit(ctx, 'Вы достигли лимита в 2 фотографий.', keyboards.getPhotosKeyboard());
       ctx.scene.state.mainMessage = newMsg; // Обновляем ссылку на главное сообщение
     }
     await ctx.deleteMessage();
@@ -507,11 +507,15 @@ calculatorScene.action('back_action', async (ctx) => {
       } else {
         ctx.scene.state.waitingForAccessoryQuantities = false;
         ctx.scene.state.waitingForAccessory = true;
-        await helpers.safeEdit(ctx, 'Выберите фурнитуру:', await keyboards.accessories(ctx.scene.state.product.accessories.map(acc => acc.name)));
+        const userId = ctx.from.id;
+        const catalogType = ctx.scene.state.accessoryCatalogType;
+        await helpers.safeEdit(ctx, 'Выберите фурнитуру:', await keyboards.accessories(ctx.scene.state.product.accessories.map(acc => acc.name), userId, catalogType));
       }
     } else {
       ctx.scene.state.waitingForAccessory = true;
-      await helpers.safeEdit(ctx, 'Выберите фурнитуру:', await keyboards.accessories(ctx.scene.state.product.accessories.map(acc => acc.name)));
+      const userId = ctx.from.id;
+      const catalogType = ctx.scene.state.accessoryCatalogType;
+      await helpers.safeEdit(ctx, 'Выберите фурнитуру:', await keyboards.accessories(ctx.scene.state.product.accessories.map(acc => acc.name), userId, catalogType));
     }
   } else if (ctx.scene.state.waitingForAccessory) {
     backToState = 'fabric amount';
@@ -522,7 +526,9 @@ calculatorScene.action('back_action', async (ctx) => {
     backToState = 'fabric selection';
     ctx.scene.state.waitingForFabricAmount = false;
     ctx.scene.state.waitingForFabric = true;
-    await helpers.safeEdit(ctx, 'Выберите ткань:', await keyboards.fabrics(ctx.scene.state.product.selectedFabrics.map(f => f.name)));
+    const userId = ctx.from.id;
+    const catalogType = ctx.scene.state.fabricCatalogType;
+    await helpers.safeEdit(ctx, 'Выберите ткань (максимум 3 вида):', await keyboards.fabrics(ctx.scene.state.product.selectedFabrics.map(f => f.name), userId, catalogType));
   } else if (ctx.scene.state.waitingForFabric) {
     backToState = 'subcategory selection';
     ctx.scene.state.waitingForFabric = false;
@@ -535,6 +541,7 @@ calculatorScene.action('back_action', async (ctx) => {
     backToState = 'category selection';
     ctx.scene.state.waitingForSubcategory = false;
     ctx.scene.state.waitingForCategory = true;
+    const userId = ctx.from.id;
     await helpers.safeEdit(ctx, 'Выберите категорию:', keyboards.getCalculatorCategoryCatalogChoiceKeyboard());
   } else if (ctx.scene.state.waitingForCategory) {
     backToState = 'category catalog choice';
@@ -546,6 +553,21 @@ calculatorScene.action('back_action', async (ctx) => {
     ctx.scene.state.waitingForCategoryCatalogChoice = false;
     ctx.scene.state.waitingForDescriptionAndCharacteristics = true;
     await helpers.safeEdit(ctx, 'Введите описание и характеристики:', keyboards.getBackKeyboard());
+  } else if (ctx.scene.state.waitingForMinOrderQuantity) {
+    backToState = 'photos';
+    ctx.scene.state.waitingForMinOrderQuantity = false;
+    ctx.scene.state.waitingForPhotos = true;
+    await helpers.safeEdit(ctx, 'Отправьте пожалуйста фотографии образца (до 2 фото).', keyboards.getPhotosKeyboard());
+  } else if (ctx.scene.state.waitingForDescriptionAndCharacteristics) {
+    backToState = 'min order quantity';
+    ctx.scene.state.waitingForDescriptionAndCharacteristics = false;
+    ctx.scene.state.waitingForMinOrderQuantity = true;
+    await helpers.safeEdit(ctx, 'Введите минимальное количество заказа:', keyboards.getBackKeyboard());
+  } else if (ctx.scene.state.waitingForPhotos) {
+    backToState = 'customer name';
+    ctx.scene.state.waitingForPhotos = false;
+    ctx.scene.state.waitingForCustomerName = true;
+    await helpers.safeEdit(ctx, 'Введите имя заказчика (например: Иван):', keyboards.getBackKeyboard());
   } else if (ctx.scene.state.waitingForCustomerName) {
     backToState = 'order name';
     ctx.scene.state.waitingForCustomerName = false;
@@ -574,6 +596,93 @@ calculatorScene.action('to_menu', async (ctx) => {
   await ctx.scene.leave();
   const user = await findUser(ctx.from.id);
   await helpers.safeEdit(ctx, 'Добро пожаловать!', await keyboards.mainMenu(user.isAdmin));
+});
+
+calculatorScene.action('back_to_fabricAmount', async (ctx) => {
+  await ctx.answerCbQuery();
+  ctx.scene.state.waitingForAccessory = true;
+  ctx.scene.state.waitingForFabricAmount = false;
+  ctx.scene.state.currentAccessoryIndex = undefined;
+  const userId = ctx.from.id;
+  const catalogType = ctx.scene.state.fabricCatalogType;
+  await helpers.safeEdit(ctx, 'Выберите ткань (максимум 3 вида):', await keyboards.fabrics(ctx.scene.state.product.selectedFabrics.map(f => f.name), userId, catalogType));
+});
+
+calculatorScene.action(/^toggle_fab_(.+)$/, async (ctx) => {
+  await ctx.answerCbQuery();
+  const fabricName = ctx.match[1];
+  const userId = ctx.from.id;
+  const catalogType = ctx.scene.state.fabricCatalogType; // Assuming fabricCatalogType is stored here
+
+  const allFabrics = await helpers.loadFabricsData(userId, catalogType);
+  const fabric = allFabrics.find(f => f.name === fabricName);
+
+  if (fabric) {
+    const selectedFabricIndex = ctx.scene.state.product.selectedFabrics.findIndex(f => f.name === fabric.name);
+
+    if (selectedFabricIndex > -1) {
+      // Ткань уже выбрана, удаляем ее
+      ctx.scene.state.product.selectedFabrics.splice(selectedFabricIndex, 1);
+      logger.info(`Calculator Action: User @${ctx.from.username} (${userId}) deselected fabric: ${fabricName}`);
+    } else {
+      // Ткань не выбрана, добавляем ее, если выбрано менее 3-х
+      if (ctx.scene.state.product.selectedFabrics.length < 3) {
+        ctx.scene.state.product.selectedFabrics.push({ ...fabric, amount: 0 }); // Добавляем с количеством по умолчанию 0
+        logger.info(`Calculator Action: User @${ctx.from.username} (${userId}) selected fabric: ${fabricName}`);
+      } else {
+        await ctx.answerCbQuery('Вы можете выбрать максимум 3 ткани для одного расчёта.', true);
+        logger.warn(`Calculator Action: User @${ctx.from.username} (${userId}) tried to select more than 3 fabrics.`);
+      }
+    }
+    // Обновляем клавиатуру, чтобы отразить новый выбор
+    const currentSelectedFabricNames = ctx.scene.state.product.selectedFabrics.map(f => f.name);
+    await helpers.safeEdit(ctx, ctx.callbackQuery.message.text, await keyboards.fabrics(currentSelectedFabricNames, userId, catalogType));
+  } else {
+    logger.warn(`Fabric "${fabricName}" not found for toggling.`);
+  }
+});
+
+calculatorScene.action('done_selecting_fabrics', async (ctx) => {
+  await ctx.answerCbQuery();
+  logger.info(`Calculator Action: User @${ctx.from.username} (${ctx.from.id}) finished selecting fabrics. Count: ${ctx.scene.state.product.selectedFabrics.length}`);
+
+  if (ctx.scene.state.product.selectedFabrics.length === 0) {
+    await helpers.safeEdit(ctx, '⚠️ Пожалуйста, выберите хотя бы одну ткань.', await keyboards.fabrics(
+      ctx.scene.state.product.selectedFabrics.map(f => f.name),
+      ctx.from.id,
+      ctx.scene.state.fabricCatalogType
+    ));
+    return;
+  }
+
+  await helpers.safeEdit(ctx, 'Введите расход ткани (м) для всех выбранных тканей:', keyboards.getBackKeyboard());
+  ctx.scene.state.waitingForFabric = false;
+  ctx.scene.state.waitingForFabricAmount = true;
+});
+
+calculatorScene.action(/^calc_catalog_(my|global)_fabric$/, async (ctx) => {
+  const catalogType = ctx.match[1];
+  ctx.scene.state.fabricCatalogType = catalogType; // Сохраняем тип каталога тканей
+  logger.info(`Calculator Action: User @${ctx.from.username} (${ctx.from.id}) selected fabric catalog type: "${catalogType}"`);
+  const userId = ctx.from.id;
+
+  await ctx.answerCbQuery();
+
+  const allFabrics = await helpers.loadFabricsData(userId, catalogType);
+  const currentSelectedFabricNames = ctx.scene.state.product.selectedFabrics.map(f => f.name);
+
+  let messageText = 'Выберите ткань (максимум 3 вида):';
+  let replyKeyboard = await keyboards.fabrics(currentSelectedFabricNames, userId, catalogType);
+
+  if (allFabrics.length === 0) {
+    messageText = `В каталоге "${catalogType === 'my' ? 'Мои' : 'Общие'}" нет доступных тканей. Вы можете добавить их в разделе "Мои каталоги".`;
+    replyKeyboard = Markup.inlineKeyboard([
+      [Markup.button.callback('⬅️ Назад к подкатегориям', 'back_to_subcat')]
+    ]); // Only show back button if no fabrics
+  }
+
+  await helpers.safeEdit(ctx, messageText, replyKeyboard);
+  ctx.scene.state.waitingForFabric = true;
 });
 
 module.exports = { calculatorScene };
